@@ -74,7 +74,9 @@ async function fetchRole(userId: string, signal: AbortSignal) {
     .single()
   if (error) throw error
   const role = data?.role
-  if (role !== 'admin' && role !== 'secretary' && role !== 'pastor') {
+  if (role === 'secretary') return 'operator'
+  if (role === 'pastor') return 'viewer'
+  if (role !== 'admin' && role !== 'operator' && role !== 'viewer') {
     throw new Error('Perfil sin rol válido')
   }
   return role

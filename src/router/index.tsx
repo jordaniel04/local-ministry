@@ -16,6 +16,7 @@ import { StudyCyclesPage } from '@/pages/StudyCyclesPage'
 import { FormationRoutesPage } from '@/pages/FormationRoutesPage'
 import { ReportsPage } from '@/pages/ReportsPage'
 import { AssessmentPlanPage } from '@/pages/AssessmentPlanPage'
+import { AccessSettingsPage } from '@/pages/AccessSettingsPage'
 
 export const router = createBrowserRouter([
   {
@@ -37,10 +38,11 @@ export const router = createBrowserRouter([
       { path: 'ministries', element: <MinistriesPage /> },
       { path: 'formation', element: <FormationPage /> },
       { path: 'reports', element: <ReportsPage /> },
-      { path: 'settings', element: <SettingsPage /> },
-      { path: 'settings/formation-routes', element: <FormationRoutesPage /> },
-      { path: 'settings/study-cycles', element: <StudyCyclesPage /> },
-      { path: 'settings/assessment-plan', element: <AssessmentPlanPage /> },
+      { path: 'settings', element: <ProtectedRoute roles={['admin']}><SettingsPage /></ProtectedRoute> },
+      { path: 'settings/formation-routes', element: <ProtectedRoute roles={['admin']}><FormationRoutesPage /></ProtectedRoute> },
+      { path: 'settings/study-cycles', element: <ProtectedRoute roles={['admin']}><StudyCyclesPage /></ProtectedRoute> },
+      { path: 'settings/assessment-plan', element: <ProtectedRoute roles={['admin']}><AssessmentPlanPage /></ProtectedRoute> },
+      { path: 'settings/access', element: <ProtectedRoute roles={['admin']}><AccessSettingsPage /></ProtectedRoute> },
       { path: 'settings/curriculum', element: <Navigate to="/settings/formation-routes" replace /> },
       { path: 'attendance', element: <AttendancePage /> },
       { path: 'tasks', element: <TasksPage /> },

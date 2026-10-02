@@ -1,0 +1,2 @@
+﻿import { UserAccessManager } from '@/features/auth/components/UserAccessManager'
+export function AccessSettingsPage() { return <div className="space-y-6"><div><p className="text-sm text-muted-foreground">Configuración / Seguridad</p><h1 className="mt-2 text-2xl font-bold">Usuarios y permisos</h1><p className="mt-1 text-sm text-muted-foreground">Asigna roles y módulos editables. El correo y la contraseña se administran en Supabase Auth.</p></div><UserAccessManager /></div> }

@@ -3,6 +3,7 @@ import { BookOpen, CalendarCheck, BarChart3, LayoutDashboard, LogOut, Sun, Moon,
 import { cn } from '@/lib/utils'
 import { signOut } from '@/features/auth/hooks/useAuth'
 import { useThemeStore } from '@/store/themeStore'
+import { usePermissions } from '@/features/auth/permissions'
 
 const navItems = [
   { to: '/dashboard', icon: LayoutDashboard, label: 'Inicio' },
@@ -15,6 +16,8 @@ const navItems = [
 export function AppLayout() {
   const navigate = useNavigate()
   const { isDark, toggle } = useThemeStore()
+  const { role } = usePermissions()
+  const visibleNavItems = navItems.filter((item) => item.to !== '/settings' || role === 'admin')
 
   async function handleSignOut() {
     await signOut()
@@ -31,7 +34,7 @@ export function AppLayout() {
         </div>
 
         <nav className="flex-1 py-4 space-y-1 px-2">
-          {navItems.map(({ to, icon: Icon, label }) => (
+          {visibleNavItems.map(({ to, icon: Icon, label }) => (
             <NavLink
               key={to}
               to={to}
@@ -102,7 +105,7 @@ export function AppLayout() {
       {/* ── Bottom navigation — solo visible en móvil ── */}
       <nav className="md:hidden fixed bottom-0 left-0 right-0 bg-sidebar border-t border-sidebar-border z-20">
         <div className="flex items-center justify-around px-2 h-16">
-          {navItems.map(({ to, icon: Icon, label }) => (
+          {visibleNavItems.map(({ to, icon: Icon, label }) => (
             <NavLink
               key={to}
               to={to}

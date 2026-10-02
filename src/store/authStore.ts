@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import type { User } from '@supabase/supabase-js'
 
-type Role = 'admin' | 'secretary' | 'pastor'
+export type Role = 'admin' | 'operator' | 'viewer'
 
 type AuthState = {
   user: User | null
@@ -24,3 +24,5 @@ export const useAuthStore = create<AuthState>((set) => ({
   setLoading: (isLoading) => set({ isLoading, error: null }),
   clear: () => set({ user: null, role: null, isLoading: false, error: null }),
 }))
+
+export const ROLE_LABELS: Record<Role, string> = { admin: 'Administrador', operator: 'Gestor', viewer: 'Consulta' }
