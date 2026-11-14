@@ -150,7 +150,7 @@ export function PersonForm({ open, onClose, person }: Props) {
 
   const isPending = createPerson.isPending || updatePerson.isPending
   const needsValueClass = (value: string | null | undefined) =>
-    value?.trim() ? '' : 'border-amber-500/60 bg-amber-500/5 dark:border-amber-400/60 dark:bg-amber-400/10'
+    value?.trim() ? '' : 'border-gold bg-gold/10'
 
   return (
     <Dialog open={open} onOpenChange={onClose}>

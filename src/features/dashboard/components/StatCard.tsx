@@ -13,16 +13,16 @@ export function StatCard({ title, value, subtitle, icon: Icon, variant = 'defaul
   return (
     <div className={cn(
       'rounded-xl border bg-card p-4 space-y-3',
-      variant === 'warning' && 'border-yellow-400/50 bg-yellow-50/50 dark:bg-yellow-950/20',
-      variant === 'danger' && 'border-red-400/50 bg-red-50/50 dark:bg-red-950/20',
+      variant === 'warning' && 'border-gold/50 bg-gold/10',
+      variant === 'danger' && 'border-destructive/40 bg-destructive/10',
     )}>
       <div className="flex items-center justify-between">
         <p className="text-sm text-muted-foreground font-medium">{title}</p>
         <Icon className={cn(
           'h-4 w-4',
           variant === 'default' && 'text-muted-foreground',
-          variant === 'warning' && 'text-yellow-600',
-          variant === 'danger' && 'text-red-600',
+          variant === 'warning' && 'text-warning-foreground',
+          variant === 'danger' && 'text-destructive',
         )} />
       </div>
       <div>

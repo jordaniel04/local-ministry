@@ -1,101 +1,108 @@
 import { useState } from 'react'
-import { CalendarDays, Trash2, Plus, ChevronRight } from 'lucide-react'
+import { ChevronRight, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
 import { useClassSessions, useDeleteSession } from '../hooks/useAttendance'
+import type { ClassSession } from '../types'
+import { AttendanceSheet } from './AttendanceSheet'
+import { LastSessionCard } from './LastSessionCard'
 import { SessionForm } from './SessionForm'
 
-import { AttendanceSheet } from './AttendanceSheet'
-import type { ClassSession } from '../types'
+function formatDate(date: string) {
+  return new Date(`${date}T12:00:00`).toLocaleDateString('es', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
+}
 
 export function SessionList() {
   const { data: sessions, isLoading } = useClassSessions()
   const deleteSession = useDeleteSession()
-  const [selectedSession, setSelectedSession] = useState<ClassSession | null>(null)
+  const [selectedId, setSelectedId] = useState<string | null>(null)
   const [showForm, setShowForm] = useState(false)
 
-  if (selectedSession) {
-    return (
-      <div className="space-y-4">
-        {/* Header de sesión abierta */}
-        <div className="flex items-center gap-3">
-          <Button variant="ghost" size="sm" onClick={() => setSelectedSession(null)} className="gap-1.5 text-muted-foreground">
-            ← Volver
-          </Button>
-          <div className="flex-1 min-w-0">
-            <h2 className="font-semibold text-base truncate">{selectedSession.title}</h2>
-            <p className="text-xs text-muted-foreground">
-              {new Date(selectedSession.session_date + 'T12:00:00').toLocaleDateString('es-AR', {
-                weekday: 'long', year: 'numeric', month: 'long', day: 'numeric',
-              })}
-            </p>
-          </div>
-        </div>
+  const all = sessions ?? []
+  const selected: ClassSession | null = all.find((session) => session.id === selectedId) ?? null
+  const [latest, ...previous] = all
 
-        <AttendanceSheet sessionId={selectedSession.id} />
-      </div>
-    )
-  }
+  const newSessionButton = (
+    <Button variant="outline" className="h-12 w-full gap-2 border-primary text-primary md:h-11 md:w-auto" onClick={() => setShowForm(true)}>
+      <Plus aria-hidden="true" />Nueva sesión
+    </Button>
+  )
+
+  const loadingBlock = (
+    <div className="space-y-2">{[...Array(4)].map((_, i) => <div key={i} className="h-14 animate-pulse rounded-lg bg-muted" />)}</div>
+  )
+
+  const emptyBlock = (
+    <p className="py-8 text-center text-sm text-muted-foreground">No hay sesiones registradas. Crea la primera sesión para empezar a tomar asistencia.</p>
+  )
+
+  const sheet = selected && (
+    <AttendanceSheet
+      key={selected.id}
+      session={selected}
+      onBack={() => setSelectedId(null)}
+      onDelete={() => deleteSession.mutate(selected.id, { onSuccess: () => setSelectedId(null) })}
+    />
+  )
 
   return (
-    <div className="space-y-4">
-      {/* Acciones */}
-      <div className="flex justify-end">
-        <Button size="sm" className="gap-2" onClick={() => setShowForm(true)}>
-          <Plus className="h-4 w-4" />Nueva sesión
-        </Button>
-        <SessionForm open={showForm} onClose={() => setShowForm(false)} />
+    <>
+      <SessionForm open={showForm} onClose={() => setShowForm(false)} />
+
+      {/* Celular: o la lista, o la hoja de la sesión elegida */}
+      <div className="space-y-5 md:hidden">
+        {selected ? sheet : (
+          <>
+            {isLoading ? loadingBlock : all.length === 0 ? emptyBlock : <LastSessionCard session={latest} onOpen={() => setSelectedId(latest.id)} />}
+            {newSessionButton}
+            {previous.length > 0 && (
+              <section aria-label="Sesiones anteriores" className="space-y-2">
+                <h2 className="font-semibold">Anteriores</h2>
+                <ul className="divide-y overflow-hidden rounded-xl border bg-card">
+                  {previous.map((session) => (
+                    <li key={session.id}>
+                      <button type="button" onClick={() => setSelectedId(session.id)} className="flex min-h-15 w-full items-center gap-3 px-4 py-2 text-left hover:bg-muted/50">
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate font-semibold">{session.title}</span>
+                          <span className="block text-sm capitalize text-muted-foreground">{formatDate(session.session_date)}</span>
+                        </span>
+                        <ChevronRight className="size-4 text-muted-foreground" aria-hidden="true" />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+          </>
+        )}
       </div>
 
-      {/* Lista */}
-      {isLoading && (
-        <div className="space-y-2">
-          {[...Array(4)].map((_, i) => <div key={i} className="h-14 rounded-lg bg-muted animate-pulse" />)}
+      {/* Escritorio: sesiones a la izquierda, hoja a la derecha */}
+      <div className="hidden gap-8 md:grid md:grid-cols-[320px_minmax(0,1fr)] md:items-start">
+        <section aria-label="Sesiones" className="space-y-3">
+          {newSessionButton}
+          {isLoading ? loadingBlock : all.length === 0 ? emptyBlock : (
+            <ul className="divide-y overflow-hidden rounded-xl border bg-card">
+              {all.map((session) => (
+                <li key={session.id}>
+                  <button
+                    type="button"
+                    aria-current={session.id === selectedId ? 'true' : undefined}
+                    onClick={() => setSelectedId(session.id)}
+                    className={cn('block min-h-14 w-full border-l-[3px] px-4 py-3 text-left transition-colors hover:bg-muted/50', session.id === selectedId ? 'border-primary bg-accent' : 'border-transparent')}
+                  >
+                    <span className="block truncate font-semibold">{session.title}</span>
+                    <span className="block text-sm capitalize text-muted-foreground">{formatDate(session.session_date)}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+        <div>
+          {sheet ?? <p className="rounded-xl border border-dashed p-10 text-center text-sm text-muted-foreground">Elige una sesión para tomar asistencia.</p>}
         </div>
-      )}
-
-      {!isLoading && (sessions ?? []).length === 0 && (
-        <p className="text-muted-foreground text-sm text-center py-8">
-          No hay sesiones registradas. Creá la primera sesión para empezar a tomar asistencia.
-        </p>
-      )}
-
-      {!isLoading && (sessions ?? []).length > 0 && (
-        <div className="space-y-2">
-          {(sessions ?? []).map((session) => (
-            <div
-              key={session.id}
-              className="flex items-center gap-3 border rounded-lg px-4 py-3 bg-card hover:bg-muted/40 cursor-pointer transition-colors"
-              onClick={() => setSelectedSession(session)}
-            >
-              <CalendarDays className="h-4 w-4 text-muted-foreground shrink-0" />
-              <div className="flex-1 min-w-0">
-                <p className="font-medium text-sm truncate">{session.title}</p>
-                <p className="text-xs text-muted-foreground">
-                  {new Date(session.session_date + 'T12:00:00').toLocaleDateString('es-AR', {
-                    weekday: 'short', day: 'numeric', month: 'short', year: 'numeric',
-                  })}
-                </p>
-              </div>
-              <div className="flex items-center gap-2">
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="h-7 w-7 text-muted-foreground hover:text-destructive"
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    if (confirm(`¿Eliminar "${session.title}"? Se borrará también su asistencia.`)) {
-                      deleteSession.mutate(session.id)
-                    }
-                  }}
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </Button>
-                <ChevronRight className="h-4 w-4 text-muted-foreground" />
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
+      </div>
+    </>
   )
 }

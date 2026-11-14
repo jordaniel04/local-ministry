@@ -14,7 +14,7 @@ export default defineConfig({
         name: 'ESLIDER Ministry',
         short_name: 'ESLIDER',
         description: 'Gestión del Ministerio de Formación de ESLIDER',
-        theme_color: '#1e40af',
+        theme_color: '#2e2a6b',
         background_color: '#ffffff',
         display: 'standalone',
         icons: [

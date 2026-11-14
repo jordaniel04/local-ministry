@@ -1,119 +1,173 @@
-import { useSessionAttendance, useUpsertAttendance } from '../hooks/useAttendance'
-import { useModuleEnrollments } from '@/features/formation/hooks/useEnrollment'
-import { useActiveStudyCycle } from '@/features/formation/hooks/useStudyCycles'
-import type { AttendanceStatus } from '../types'
-import { ATTENDANCE_STATUS_LABELS, ATTENDANCE_STATUS_COLORS } from '../types'
-import { cn } from '@/lib/utils'
-import { Search } from 'lucide-react'
-import { Input } from '@/components/ui/input'
 import { useState } from 'react'
+import { ChevronLeft, MoreVertical, Search } from 'lucide-react'
+import { useConfirm } from '@/components/useConfirm'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { cn } from '@/lib/utils'
+import { useMarkManyAttendance, useSessionAttendance, useUpsertAttendance } from '../hooks/useAttendance'
+import { useAttendanceRoster } from '../hooks/useAttendanceRoster'
+import type { AttendanceStatus, ClassSession } from '../types'
+import { AttendanceStatusButtons } from './AttendanceStatusButtons'
 
 type Props = {
-  sessionId: string
+  session: ClassSession
+  onBack: () => void
+  onDelete: () => void
 }
 
-const STATUSES: AttendanceStatus[] = ['present', 'absent', 'justified', 'late']
+function formatSessionDate(date: string) {
+  return new Date(`${date}T12:00:00`).toLocaleDateString('es', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })
+}
 
-export function AttendanceSheet({ sessionId }: Props) {
+export function AttendanceSheet({ session, onBack, onDelete }: Props) {
+  const confirm = useConfirm()
   const [search, setSearch] = useState('')
   const [onlyPending, setOnlyPending] = useState(false)
-  const { data: moduleEnrollments, isLoading: isLoadingEnrollments } = useModuleEnrollments()
-  const { data: activeCycle, isLoading: isLoadingCycle } = useActiveStudyCycle()
-  const { data: attendanceRecords, isLoading } = useSessionAttendance(sessionId)
-  const upsert = useUpsertAttendance(sessionId)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const roster = useAttendanceRoster()
+  const records = useSessionAttendance(session.id)
+  const upsert = useUpsertAttendance(session.id)
+  const markMany = useMarkManyAttendance(session.id)
 
-  // La asistencia se toma únicamente a quienes tienen una matrícula activa
-  // en un módulo en curso. Así, quienes ya terminaron un módulo anterior no
-  // vuelven a aparecer automáticamente en el período actual.
-  const activePeople = Array.from(
-    new Map(
-      (moduleEnrollments ?? [])
-        .filter((enrollment) => enrollment.study_cycle_id === activeCycle?.id && enrollment.status === 'in_progress' && enrollment.formation_enrollments?.people)
-        .map((enrollment) => {
-          const person = enrollment.formation_enrollments!.people!
-          return [enrollment.formation_enrollments!.person_id, { ...person, id: enrollment.formation_enrollments!.person_id }]
-        })
-    ).values()
-  )
-  // Map para O(1): personId → status actual
-  const attendanceMap = new Map(
-    (attendanceRecords ?? []).map((a) => [a.person_id, a.status as AttendanceStatus])
-  )
+  const statusByPerson = new Map((records.data ?? []).map((record) => [record.person_id, record.status as AttendanceStatus]))
+  const pending = roster.people.filter((person) => !statusByPerson.has(person.id))
+  const marked = roster.people.length - pending.length
+  const progress = roster.people.length ? Math.round((marked / roster.people.length) * 100) : 0
 
-  const pendingCount = activePeople.filter((person) => !attendanceMap.has(person.id)).length
-  const visiblePeople = activePeople.filter((person) => {
-    const matchesSearch = `${person.first_name} ${person.last_name}`.toLowerCase().includes(search.toLowerCase())
-    return matchesSearch && (!onlyPending || !attendanceMap.has(person.id))
+  const visible = roster.people.filter((person) => {
+    const matches = `${person.first_name} ${person.last_name}`.toLowerCase().includes(search.toLowerCase())
+    return matches && (!onlyPending || !statusByPerson.has(person.id))
   })
 
-
-  if (isLoading || isLoadingEnrollments || isLoadingCycle) {
-    return (
-      <div className="space-y-2 mt-4">
-        {[...Array(5)].map((_, i) => <div key={i} className="h-12 rounded-lg bg-muted animate-pulse" />)}
-      </div>
-    )
+  async function markPendingPresent() {
+    const accepted = await confirm({
+      title: `¿Marcar ${pending.length} pendientes como presentes?`,
+      description: 'Solo se marcan quienes aún no tienen estado. Después puedes cambiar a cada persona.',
+      confirmLabel: 'Marcar presentes',
+      destructive: false,
+    })
+    if (accepted) markMany.mutate({ personIds: pending.map((person) => person.id), status: 'present' })
   }
 
+  async function requestDelete() {
+    setMenuOpen(false)
+    const accepted = await confirm({
+      title: `¿Eliminar "${session.title}"?`,
+      description: 'Se borrará también su asistencia.',
+    })
+    if (accepted) onDelete()
+  }
+
+  const loading = roster.isLoading || records.isLoading
+  const saveError = upsert.isError || markMany.isError
+
   return (
-    <div className="space-y-3 mt-4">
-      {upsert.isError && (
-        <div role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+    <section aria-label="Tomar asistencia" className="overflow-hidden rounded-xl border bg-card">
+      <header className="space-y-3 border-b p-4 md:p-5">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <Button variant="ghost" size="icon" className="-ml-2 md:hidden" onClick={onBack} aria-label="Volver a las sesiones">
+            <ChevronLeft />
+          </Button>
+          <div className="min-w-0 flex-1 basis-60">
+            <h2 className="text-lg font-bold md:text-xl">{session.title}</h2>
+            <p className="text-sm capitalize text-muted-foreground">{formatSessionDate(session.session_date)}</p>
+          </div>
+          <Button
+            variant="outline"
+            className="hidden border-primary text-primary md:inline-flex"
+            disabled={pending.length === 0 || markMany.isPending}
+            onClick={() => void markPendingPresent()}
+          >
+            Marcar {pending.length} pendientes como presentes
+          </Button>
+          <div className="relative">
+            <Button variant="ghost" size="icon" aria-label="Más acciones de la sesión" aria-expanded={menuOpen} onClick={() => setMenuOpen((open) => !open)}>
+              <MoreVertical />
+            </Button>
+            {menuOpen && (
+              <>
+                <div className="fixed inset-0 z-10" onClick={() => setMenuOpen(false)} aria-hidden="true" />
+                <div className="absolute right-0 top-full z-20 mt-1 w-48 rounded-lg border bg-popover p-1 shadow-md">
+                  <button type="button" onClick={() => void requestDelete()} className="flex min-h-11 w-full items-center rounded-md px-3 text-left text-sm text-destructive hover:bg-destructive/10">
+                    Eliminar sesión
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+
+        <div>
+          <div className="mb-1.5 flex justify-between text-sm">
+            <b>{marked} de {roster.people.length} marcados</b>
+            <span className="text-muted-foreground">{pending.length} pendientes</span>
+          </div>
+          <div className="h-2 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100} aria-label="Personas marcadas">
+            <div className="h-full bg-primary transition-[width]" style={{ width: `${progress}%` }} />
+          </div>
+        </div>
+
+        <div className="flex flex-col gap-2.5 md:flex-row md:items-center md:gap-3">
+          <div className="relative flex-1">
+            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+            <Input
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Buscar persona…"
+              aria-label="Buscar persona en la asistencia"
+              autoComplete="off"
+              className="h-12 pl-9 md:h-11"
+            />
+          </div>
+          <div role="group" aria-label="Filtrar personas" className="flex rounded-xl bg-muted p-1">
+            <button type="button" aria-pressed={!onlyPending} onClick={() => setOnlyPending(false)} className={cn('min-h-10 flex-1 rounded-lg px-4 text-sm md:min-h-9', !onlyPending ? 'bg-background font-semibold shadow-sm' : 'text-muted-foreground')}>
+              Todas ({roster.people.length})
+            </button>
+            <button type="button" aria-pressed={onlyPending} onClick={() => setOnlyPending(true)} className={cn('min-h-10 flex-1 rounded-lg px-4 text-sm md:min-h-9', onlyPending ? 'bg-background font-semibold shadow-sm' : 'text-muted-foreground')}>
+              Pendientes ({pending.length})
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {saveError && (
+        <div role="alert" className="m-4 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
           No se pudo guardar la asistencia. Comprueba la conexión e inténtalo de nuevo.
         </div>
       )}
 
-      <div className="relative">
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-        <Input
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          placeholder="Buscar persona..."
-          aria-label="Buscar persona en la asistencia"
-          className="pl-9"
-        />
-      </div>
-      <div className="flex items-center gap-2 text-xs"><button type="button" onClick={() => setOnlyPending(false)} className={cn('rounded-full px-3 py-1.5', !onlyPending ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground')}>Todas ({activePeople.length})</button><button type="button" onClick={() => setOnlyPending(true)} className={cn('rounded-full px-3 py-1.5', onlyPending ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground')}>Pendientes ({pendingCount})</button></div>
-
-      {/* Lista de personas */}
-      <div className="divide-y rounded-lg border overflow-hidden">
-        {visiblePeople.map((person) => {
-          const currentStatus = attendanceMap.get(person.id) ?? null
-
-          return (
-            <div key={person.id} className="flex flex-col gap-2 px-3 py-2.5 bg-card sm:flex-row sm:items-center">
-              {/* Nombre */}
-              <div className="flex-1 min-w-0">
-                <p className="text-sm font-medium truncate">
-                  {person.last_name}, {person.first_name}
+      {loading ? (
+        <div className="space-y-2 p-4">{[...Array(4)].map((_, i) => <div key={i} className="h-20 animate-pulse rounded-lg bg-muted" />)}</div>
+      ) : roster.people.length === 0 ? (
+        <p className="p-8 text-center text-sm text-muted-foreground">No hay personas con matrícula activa en el ciclo en curso.</p>
+      ) : visible.length === 0 ? (
+        <p className="p-8 text-center text-sm text-muted-foreground">{onlyPending && !search ? 'Todas las personas ya están marcadas.' : 'No hay personas que coincidan con la búsqueda.'}</p>
+      ) : (
+        <ul className="divide-y">
+          {visible.map((person) => {
+            const status = statusByPerson.get(person.id) ?? null
+            const name = `${person.last_name}, ${person.first_name}`
+            return (
+              <li key={person.id} className={cn('@container flex flex-col gap-2.5 px-4 py-3.5 md:px-5 md:py-3', !status && 'bg-gold/10')}>
+                <div className="flex flex-col gap-2.5 @4xl:flex-row @4xl:items-center @4xl:gap-4">
+                <p className="flex min-w-0 flex-1 items-center gap-2 text-[17px] font-semibold md:text-[15px]">
+                  {!status && <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-gold" />}
+                  <span className="break-words">{name}</span>
+                  {!status && <span className="ml-auto shrink-0 text-xs font-medium text-warning-foreground">Sin marcar</span>}
                 </p>
-              </div>
-
-              {/* Botones de estado */}
-              <div className="grid grid-cols-4 gap-1 sm:flex sm:shrink-0">
-                {STATUSES.map((status) => (
-                  <button
-                    key={status}
-                    onClick={() => upsert.mutate({ personId: person.id, status })}
-                    disabled={upsert.isPending}
-                    className={cn(
-                      'text-xs px-2 py-1 rounded-md border transition-colors',
-                      currentStatus === status
-                        ? ATTENDANCE_STATUS_COLORS[status] + ' border-transparent font-medium'
-                        : 'border-border text-muted-foreground hover:bg-muted'
-                    )}
-                  >
-                    {ATTENDANCE_STATUS_LABELS[status]}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )
-        })}
-      </div>
-      {visiblePeople.length === 0 && (
-        <p className="text-sm text-muted-foreground text-center py-6">No hay personas que coincidan con la búsqueda.</p>
+                <AttendanceStatusButtons personName={name} value={status} disabled={upsert.isPending} onChange={(next) => upsert.mutate({ personId: person.id, status: next })} />
+                </div>
+              </li>
+            )
+          })}
+        </ul>
       )}
-    </div>
+
+      <div className="sticky bottom-16 border-t bg-card p-3 md:hidden">
+        <Button variant="outline" className="h-13 w-full border-primary text-base text-primary" disabled={pending.length === 0 || markMany.isPending} onClick={() => void markPendingPresent()}>
+          Marcar {pending.length} pendientes como presentes
+        </Button>
+      </div>
+    </section>
   )
 }

@@ -75,3 +75,21 @@ export function useUpsertAttendance(sessionId: string) {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['attendance', sessionId] }),
   })
 }
+
+// Marca varias personas a la vez con el mismo estado (por ejemplo, pendientes como presentes).
+export function useMarkManyAttendance(sessionId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ personIds, status }: { personIds: string[]; status: AttendanceStatus }) => {
+      if (personIds.length === 0) return
+      const { error } = await supabase
+        .from('attendance')
+        .upsert(
+          personIds.map((personId) => ({ session_id: sessionId, person_id: personId, status })),
+          { onConflict: 'session_id,person_id' }
+        )
+      if (error) throw error
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['attendance', sessionId] }),
+  })
+}

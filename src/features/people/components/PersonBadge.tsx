@@ -1,4 +1,3 @@
-import { Badge } from '@/components/ui/badge'
 import { cn } from '@/lib/utils'
 import type { PersonType } from '../types'
 import { PERSON_TYPE_LABELS } from '../types'
@@ -8,16 +7,11 @@ type Props = {
   className?: string
 }
 
-const typeStyles: Record<PersonType, string> = {
-  member: 'bg-blue-100 text-blue-800 hover:bg-blue-100',
-  believer: 'bg-green-100 text-green-800 hover:bg-green-100',
-  visitor: 'bg-orange-100 text-orange-800 hover:bg-orange-100',
-}
-
+// El tipo se distingue por su texto; el color queda reservado para el estado.
 export function PersonBadge({ type, className }: Props) {
   return (
-    <Badge className={cn(typeStyles[type], className)}>
+    <span className={cn('inline-flex items-center rounded-full border bg-background px-2.5 py-1 text-xs font-semibold text-secondary-foreground', className)}>
       {PERSON_TYPE_LABELS[type]}
-    </Badge>
+    </span>
   )
 }

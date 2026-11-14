@@ -1,0 +1,57 @@
+/*
+  PALETA DE LA APP — único lugar donde se cambian los colores.
+
+  Cambia solo los valores de este archivo (claro en :root, oscuro en .dark).
+  Todo lo demás (botones, tarjetas, menú, estados, mapa de avance) se deriva de aquí
+  a través de src/index.css, así que no hay que tocar ningún componente.
+
+  Al cambiar la marca, actualiza también a mano el color de la barra del navegador:
+    - index.html          → <meta name="theme-color">
+    - vite.config.ts      → manifest.theme_color
+*/
+
+:root {
+  /* Marca */
+  --brand: #2e2a6b;            /* botones principales, enlaces, pestaña activa */
+  --brand-contrast: #ffffff;   /* texto sobre la marca */
+  --brand-soft: #e4e2f5;       /* fondos suaves de la marca: filas activas, chips, insignias */
+  --brand-soft-text: #1e1b4b;  /* texto sobre el fondo suave */
+
+  /* Acento dorado: pendientes, avisos y detalles */
+  --highlight: #c99a2e;
+  --highlight-text: #8a5a00;   /* texto dorado legible */
+
+  /* Neutros */
+  --ink: #17162b;              /* texto principal */
+  --ink-muted: #55546b;        /* texto secundario */
+  --surface: #ffffff;          /* fondo de la página */
+  --surface-raised: #ffffff;   /* tarjetas y ventanas */
+  --surface-tint: #f3f2fa;     /* fondos suaves: barra lateral, chips inactivos */
+  --line: #e4e3ef;             /* bordes */
+  --line-input: #d5d3e6;       /* borde de campos */
+  --focus: #6b66b8;            /* anillo de foco */
+
+  /* Peligro */
+  --danger: oklch(0.577 0.245 27.325);
+}
+
+.dark {
+  --brand: #b3aef0;
+  --brand-contrast: #14123a;
+  --brand-soft: #302e5e;
+  --brand-soft-text: #edebfc;
+
+  --highlight: #e0b04a;
+  --highlight-text: #f0c76a;
+
+  --ink: #f3f2fa;
+  --ink-muted: #a9a7c4;
+  --surface: #121122;
+  --surface-raised: #1b1a33;
+  --surface-tint: #26244a;
+  --line: oklch(1 0 0 / 10%);
+  --line-input: oklch(1 0 0 / 15%);
+  --focus: #8a86d0;
+
+  --danger: oklch(0.704 0.191 22.216);
+}

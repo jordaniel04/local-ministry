@@ -138,7 +138,7 @@ export function TaskForm({ open, onClose, task }: Props) {
               value={form.task_type}
               onValueChange={(v) => setForm((prev) => ({ ...prev, task_type: v as TaskType }))}
             >
-              <SelectTrigger>
+              <SelectTrigger className="h-12 w-full md:h-9">
                 <SelectValue>{TASK_TYPE_LABELS[form.task_type]}</SelectValue>
               </SelectTrigger>
               <SelectContent>
@@ -156,7 +156,7 @@ export function TaskForm({ open, onClose, task }: Props) {
               value={form.assigned_to}
               onValueChange={(v) => setForm((prev) => ({ ...prev, assigned_to: v ?? '' }))}
             >
-              <SelectTrigger>
+              <SelectTrigger className="h-12 w-full md:h-9">
                 <SelectValue placeholder="Seleccionar líder..." />
               </SelectTrigger>
               <SelectContent>
@@ -177,7 +177,7 @@ export function TaskForm({ open, onClose, task }: Props) {
                 value={form.related_person_id}
                 onValueChange={(v) => setForm((prev) => ({ ...prev, related_person_id: v ?? '' }))}
               >
-                <SelectTrigger>
+                <SelectTrigger className="h-12 w-full md:h-9">
                   <SelectValue placeholder="Seleccionar persona..." />
                 </SelectTrigger>
                 <SelectContent>
@@ -198,7 +198,7 @@ export function TaskForm({ open, onClose, task }: Props) {
               value={form.ministry_id}
               onValueChange={(v) => setForm((prev) => ({ ...prev, ministry_id: v ?? '' }))}
             >
-              <SelectTrigger>
+              <SelectTrigger className="h-12 w-full md:h-9">
                 <SelectValue placeholder="Sin ministerio" />
               </SelectTrigger>
               <SelectContent>
@@ -218,7 +218,7 @@ export function TaskForm({ open, onClose, task }: Props) {
                 value={form.status}
                 onValueChange={(v) => setForm((prev) => ({ ...prev, status: v as TaskStatus }))}
               >
-                <SelectTrigger>
+                <SelectTrigger className="h-12 w-full md:h-9">
                   <SelectValue>{TASK_STATUS_LABELS[form.status]}</SelectValue>
                 </SelectTrigger>
                 <SelectContent>

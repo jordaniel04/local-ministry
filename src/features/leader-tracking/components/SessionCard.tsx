@@ -1,7 +1,10 @@
 import { useState } from 'react'
-import { Pencil, Trash2, ChevronDown, ChevronUp, CalendarClock } from 'lucide-react'
+import { CalendarDays, Clock, MoreVertical } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { useConfirm } from '@/components/useConfirm'
+import { cn } from '@/lib/utils'
 import { useDeleteLeaderSession } from '../hooks/useLeaderSessions'
+import { formatSessionDate, todayKey } from '../dates'
 import type { LeaderSessionWithPerson } from '../types'
 
 type Props = {
@@ -11,92 +14,83 @@ type Props = {
 
 export function SessionCard({ session, onEdit }: Props) {
   const deleteSession = useDeleteLeaderSession()
+  const confirm = useConfirm()
   const [expanded, setExpanded] = useState(false)
+  const [menuOpen, setMenuOpen] = useState(false)
 
-  const leaderName = session.leader
-    ? `${session.leader.last_name}, ${session.leader.first_name}`
-    : '—'
-
-  const hasDetail = session.summary || session.agreements
+  const leaderName = session.leader ? `${session.leader.last_name}, ${session.leader.first_name}` : '—'
+  const hasDetail = Boolean(session.summary || session.agreements)
+  const nextPassed = Boolean(session.next_session_date && session.next_session_date < todayKey())
 
   async function handleDelete() {
-    if (!confirm(`¿Eliminar esta sesión con ${leaderName}?`)) return
+    setMenuOpen(false)
+    if (!(await confirm({ title: `¿Eliminar esta sesión con ${leaderName}?` }))) return
     await deleteSession.mutateAsync(session.id)
   }
 
-  function formatDate(date: string) {
-    return new Date(date).toLocaleDateString('es-CO', {
-      day: 'numeric',
-      month: 'long',
-      year: 'numeric',
-    })
-  }
-
   return (
-    <div className="border rounded-lg bg-card overflow-hidden">
-      {/* Cabecera */}
-      <div className="flex items-start gap-3 p-4">
-        <button
-          className="flex-1 text-left"
-          onClick={() => hasDetail && setExpanded((v) => !v)}
-        >
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="font-medium">{leaderName}</span>
-            <span className="text-xs text-muted-foreground">
-              {formatDate(session.session_date)}
-            </span>
-          </div>
+    <li className="list-none overflow-hidden rounded-2xl border bg-card">
+      <div className="flex items-start gap-2 p-4">
+        <div className="min-w-0 flex-1">
+          <p className="flex items-center gap-1.5 font-semibold">
+            <CalendarDays className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+            {formatSessionDate(session.session_date)}
+          </p>
           {session.next_session_date && (
-            <div className="flex items-center gap-1 mt-0.5 text-xs text-muted-foreground">
-              <CalendarClock className="h-3 w-3" />
-              Próxima: {formatDate(session.next_session_date)}
-            </div>
+            <span className={cn(
+              'mt-2 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold',
+              nextPassed ? 'bg-gold/15 text-warning-foreground' : 'bg-accent text-accent-foreground',
+            )}>
+              <Clock className="size-3" strokeWidth={3} aria-hidden="true" />
+              Próxima: {formatSessionDate(session.next_session_date)}{nextPassed ? ' · ya pasó' : ''}
+            </span>
           )}
-        </button>
+          {session.summary && !expanded && <p className="mt-2 line-clamp-1 text-sm text-secondary-foreground">{session.summary}</p>}
+        </div>
 
-        <div className="flex items-center gap-1 shrink-0">
-          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => onEdit(session)}>
-            <Pencil className="h-3.5 w-3.5" />
+        <div className="relative -mr-2 -mt-2 shrink-0">
+          <Button variant="ghost" size="icon" aria-label="Más acciones de la sesión" aria-expanded={menuOpen} onClick={() => setMenuOpen((open) => !open)}>
+            <MoreVertical />
           </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-8 w-8 text-muted-foreground hover:text-destructive"
-            onClick={handleDelete}
-            disabled={deleteSession.isPending}
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-          </Button>
-          {hasDetail && (
-            <Button
-              variant="ghost"
-              size="icon"
-              className="h-8 w-8"
-              onClick={() => setExpanded((v) => !v)}
-            >
-              {expanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
-            </Button>
+          {menuOpen && (
+            <>
+              <div className="fixed inset-0 z-10" onClick={() => setMenuOpen(false)} aria-hidden="true" />
+              <div className="absolute right-0 top-full z-20 mt-1 w-40 rounded-lg border bg-popover p-1 shadow-md">
+                <button type="button" onClick={() => { setMenuOpen(false); onEdit(session) }} className="flex min-h-11 w-full items-center rounded-md px-3 text-left text-sm hover:bg-muted">Editar</button>
+                <button type="button" onClick={() => void handleDelete()} disabled={deleteSession.isPending} className="flex min-h-11 w-full items-center rounded-md px-3 text-left text-sm text-destructive hover:bg-destructive/10">Eliminar</button>
+              </div>
+            </>
           )}
         </div>
       </div>
 
-      {/* Detalle expandido */}
       {expanded && (
-        <div className="border-t px-4 py-3 space-y-3 bg-muted/30">
+        <div className="space-y-3 border-t bg-secondary p-4">
           {session.summary && (
             <div>
-              <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-1">Resumen</p>
-              <p className="text-sm whitespace-pre-wrap">{session.summary}</p>
+              <h4 className="text-sm font-semibold text-secondary-foreground">Resumen</h4>
+              <p className="mt-0.5 whitespace-pre-wrap text-sm">{session.summary}</p>
             </div>
           )}
           {session.agreements && (
             <div>
-              <p className="text-xs font-medium text-blue-700 uppercase tracking-wide mb-1">✓ Acuerdos</p>
-              <p className="text-sm whitespace-pre-wrap">{session.agreements}</p>
+              <h4 className="text-sm font-semibold text-secondary-foreground">Acuerdos</h4>
+              <p className="mt-0.5 whitespace-pre-wrap text-sm">{session.agreements}</p>
             </div>
           )}
         </div>
       )}
-    </div>
+
+      {hasDetail && (
+        <button
+          type="button"
+          aria-expanded={expanded}
+          onClick={() => setExpanded((value) => !value)}
+          className="flex min-h-11 w-full items-center border-t px-4 text-sm font-semibold text-primary hover:bg-muted/40"
+        >
+          {expanded ? 'Ocultar detalle' : 'Ver detalle'}
+        </button>
+      )}
+    </li>
   )
 }

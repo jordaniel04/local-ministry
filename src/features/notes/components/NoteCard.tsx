@@ -1,3 +1,4 @@
+import { useConfirm } from '@/components/useConfirm'
 import { useState } from 'react'
 import { Pencil, Trash2, ChevronDown, ChevronUp } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -11,10 +12,11 @@ type Props = {
 
 export function NoteCard({ note, onEdit }: Props) {
   const deleteNote = useDeleteNote()
+  const confirm = useConfirm()
   const [expanded, setExpanded] = useState(false)
 
   async function handleDelete() {
-    if (!confirm(`¿Eliminar la nota "${note.title}"?`)) return
+    if (!(await confirm({ title: `¿Eliminar la nota "${note.title}"?` }))) return
     await deleteNote.mutateAsync(note.id)
   }
 
@@ -46,13 +48,13 @@ export function NoteCard({ note, onEdit }: Props) {
         </button>
 
         <div className="flex items-center gap-1 shrink-0">
-          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => onEdit(note)}>
+          <Button variant="ghost" size="icon" onClick={() => onEdit(note)}>
             <Pencil className="h-3.5 w-3.5" />
           </Button>
           <Button
             variant="ghost"
             size="icon"
-            className="h-8 w-8 text-muted-foreground hover:text-destructive"
+            className="text-muted-foreground hover:text-destructive"
             onClick={handleDelete}
             disabled={deleteNote.isPending}
           >
@@ -62,7 +64,7 @@ export function NoteCard({ note, onEdit }: Props) {
             <Button
               variant="ghost"
               size="icon"
-              className="h-8 w-8"
+             
               onClick={() => setExpanded((v) => !v)}
             >
               {expanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
@@ -82,13 +84,13 @@ export function NoteCard({ note, onEdit }: Props) {
           )}
           {note.highlights && (
             <div>
-              <p className="text-xs font-medium text-green-700 uppercase tracking-wide mb-1">✓ Puntos destacados</p>
+              <p className="text-xs font-medium text-primary uppercase tracking-wide mb-1">✓ Puntos destacados</p>
               <p className="text-sm whitespace-pre-wrap">{note.highlights}</p>
             </div>
           )}
           {note.improvements && (
             <div>
-              <p className="text-xs font-medium text-amber-700 uppercase tracking-wide mb-1">↑ Por mejorar</p>
+              <p className="text-xs font-medium text-warning-foreground uppercase tracking-wide mb-1">↑ Por mejorar</p>
               <p className="text-sm whitespace-pre-wrap">{note.improvements}</p>
             </div>
           )}

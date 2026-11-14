@@ -3,9 +3,10 @@ import { supabase } from '@/lib/supabase'
 import { useAuthStore } from '@/store/authStore'
 
 export function useAuthInit() {
-  const { setUser, clear, setError, setLoading } = useAuthStore()
-
   useEffect(() => {
+    // Leer las acciones una sola vez evita reiniciar el listener de Supabase
+    // cuando el estado persistido se hidrata al volver a la aplicación.
+    const { setUser, clear, setError, setLoading } = useAuthStore.getState()
     let disposed = false
     let revision = 0
     let deferred: ReturnType<typeof setTimeout> | undefined
@@ -62,7 +63,7 @@ export function useAuthInit() {
       cancelPending()
       subscription.unsubscribe()
     }
-  }, [setUser, clear, setError, setLoading])
+  }, [])
 }
 
 async function fetchRole(userId: string, signal: AbortSignal) {

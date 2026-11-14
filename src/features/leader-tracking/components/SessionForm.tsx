@@ -41,9 +41,11 @@ type Props = {
   open: boolean
   onClose: () => void
   session?: LeaderSessionWithPerson
+  // Líder preseleccionado al crear una sesión desde su historial.
+  defaultLeaderId?: string
 }
 
-export function SessionForm({ open, onClose, session }: Props) {
+export function SessionForm({ open, onClose, session, defaultLeaderId }: Props) {
   const [form, setForm] = useState<FormState>(EMPTY_FORM)
   const createSession = useCreateLeaderSession()
   const updateSession = useUpdateLeaderSession()
@@ -61,9 +63,9 @@ export function SessionForm({ open, onClose, session }: Props) {
         next_session_date: session.next_session_date ?? '',
       })
     } else {
-      setForm(EMPTY_FORM)
+      setForm({ ...EMPTY_FORM, leader_id: defaultLeaderId ?? '' })
     }
-  }, [session, open])
+  }, [session, open, defaultLeaderId])
 
   function set(field: keyof FormState) {
     return (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
@@ -103,7 +105,7 @@ export function SessionForm({ open, onClose, session }: Props) {
               value={form.leader_id}
               onValueChange={(v) => setForm((prev) => ({ ...prev, leader_id: v ?? '' }))}
             >
-              <SelectTrigger>
+              <SelectTrigger className="h-12 w-full md:h-9">
                 <SelectValue placeholder="Seleccionar líder..." />
               </SelectTrigger>
               <SelectContent>
@@ -119,11 +121,11 @@ export function SessionForm({ open, onClose, session }: Props) {
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <Label htmlFor="session_date">Fecha de sesión *</Label>
-              <Input id="session_date" type="date" value={form.session_date} onChange={set('session_date')} required />
+              <Input className="h-12 md:h-9" id="session_date" type="date" value={form.session_date} onChange={set('session_date')} required />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="next_session_date">Próxima sesión</Label>
-              <Input id="next_session_date" type="date" value={form.next_session_date} onChange={set('next_session_date')} />
+              <Input className="h-12 md:h-9" id="next_session_date" type="date" value={form.next_session_date} onChange={set('next_session_date')} />
             </div>
           </div>
 

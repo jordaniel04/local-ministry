@@ -1,185 +1,140 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { Search, UserPlus } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { Search } from 'lucide-react'
 import { Input } from '@/components/ui/input'
-import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
 import { usePeople } from '../hooks/usePeople'
-import { PersonBadge } from './PersonBadge'
+import { ParticipationBadge } from './ParticipationBadge'
 import type { Person, PersonType } from '../types'
 import { PERSON_TYPE_LABELS } from '../types'
 
 type FilterType = PersonType | 'all'
 type ParticipationFilter = 'all' | 'active' | 'inactive' | 'unset'
 
-const FILTERS: { value: FilterType; label: string }[] = [
+const TYPE_FILTERS: { value: FilterType; label: string }[] = [
   { value: 'all', label: 'Todos' },
-  { value: 'member', label: PERSON_TYPE_LABELS.member },
-  { value: 'believer', label: PERSON_TYPE_LABELS.believer },
-  { value: 'visitor', label: PERSON_TYPE_LABELS.visitor },
+  { value: 'member', label: 'Miembros' },
+  { value: 'believer', label: 'Creyentes' },
+  { value: 'visitor', label: 'Visitantes' },
 ]
 
-type Props = {
-  onNewPerson: () => void
-}
+const PARTICIPATION_OPTIONS: { value: ParticipationFilter; label: string }[] = [
+  { value: 'all', label: 'Todas' },
+  { value: 'active', label: 'Activas' },
+  { value: 'inactive', label: 'Inactivas' },
+  { value: 'unset', label: 'Sin definir' },
+]
 
 function normalizeSearchText(value: string) {
-  return value
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLocaleLowerCase('es')
-    .trim()
+  return value.normalize('NFD').replace(/[̀-ͯ]/g, '').toLocaleLowerCase('es').trim()
 }
 
-export function PeopleList({ onNewPerson }: Props) {
-  const navigate = useNavigate()
+function matchesParticipation(person: Person, filter: ParticipationFilter) {
+  if (filter === 'all') return true
+  return filter === 'unset' ? person.participation_status === null : person.participation_status === filter
+}
+
+export function PeopleList() {
   const { data: people, isLoading, error } = usePeople()
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState<FilterType>('all')
-  const [participationFilter, setParticipationFilter] = useState<ParticipationFilter>('all')
+  const [participation, setParticipation] = useState<ParticipationFilter>('all')
 
-  const filtered = (people ?? []).filter((p: Person) => {
-    const matchesType = filter === 'all' || p.person_type === filter
-    const fullName = normalizeSearchText(`${p.first_name} ${p.last_name}`)
-    const matchesSearch = fullName.includes(normalizeSearchText(search))
-    const matchesParticipation = participationFilter === 'all' ||
-      (participationFilter === 'unset' ? p.participation_status === null : p.participation_status === participationFilter)
-    return matchesType && matchesSearch && matchesParticipation && p.is_active
-  })
+  if (error) return <p role="alert" className="text-sm text-destructive">Error al cargar personas: {error.message}</p>
 
-  if (error) {
-    return (
-      <p className="text-destructive text-sm">
-        Error al cargar personas: {error.message}
-      </p>
-    )
-  }
+  const active = (people ?? []).filter((person: Person) => person.is_active)
+  const needle = normalizeSearchText(search)
+  const byParticipation = active.filter((person: Person) => matchesParticipation(person, participation))
+  const filtered = byParticipation.filter((person: Person) =>
+    (filter === 'all' || person.person_type === filter) &&
+    normalizeSearchText(`${person.first_name} ${person.last_name}`).includes(needle)
+  )
+  const countFor = (value: FilterType) => byParticipation.filter((person: Person) => value === 'all' || person.person_type === value).length
 
   return (
     <div className="space-y-4">
-      {/* Barra de acciones */}
-      <div className="flex gap-3 flex-wrap">
-        <div className="relative flex-1 min-w-[200px]">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <Input
-            placeholder="Buscar por nombre..."
-            value={search}
-            onChange={(e: React.ChangeEvent<HTMLInputElement>) => setSearch(e.target.value)}
-            className="pl-9"
-          />
-        </div>
-        <Button onClick={onNewPerson} className="gap-2">
-          <UserPlus className="h-4 w-4" />
-          Nueva persona
-        </Button>
+      <div className="relative">
+        <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4.5 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+        <Input
+          type="search"
+          value={search}
+          onChange={(event: React.ChangeEvent<HTMLInputElement>) => setSearch(event.target.value)}
+          placeholder="Buscar por nombre…"
+          aria-label="Buscar persona por nombre"
+          autoComplete="off"
+          spellCheck={false}
+          className="h-12 pl-10"
+        />
       </div>
 
-      <div className="flex gap-2 flex-wrap" role="group" aria-label="Filtrar por participación">
-        {([
-          { value: 'all', label: 'Todos' },
-          { value: 'active', label: 'Activos' },
-          { value: 'inactive', label: 'Inactivos' },
-          { value: 'unset', label: 'Sin definir' },
-        ] as const).map(({ value, label }) => (
+      <div role="group" aria-label="Tipo de persona" className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:px-0">
+        {TYPE_FILTERS.map(({ value, label }) => (
           <button
             key={value}
             type="button"
-            onClick={() => setParticipationFilter(value)}
-            aria-pressed={participationFilter === value}
-            className={`px-3 py-1 rounded-full text-sm font-medium transition-colors ${
-              participationFilter === value
-                ? 'bg-primary text-primary-foreground'
-                : 'bg-muted text-muted-foreground hover:bg-muted/80'
-            }`}
-          >
-            {label} ({(people ?? []).filter((p: Person) => p.is_active &&
-              (value === 'all' || (value === 'unset' ? p.participation_status === null : p.participation_status === value))).length})
-          </button>
-        ))}
-      </div>
-      {/* Filtros por tipo */}
-      <div className="flex gap-2 flex-wrap">
-        {FILTERS.map((f) => (
-          <button
-            key={f.value}
-            onClick={() => setFilter(f.value)}
-            className={`px-3 py-1 rounded-full text-sm font-medium transition-colors ${
-              filter === f.value
-                ? 'bg-primary text-primary-foreground'
-                : 'bg-muted text-muted-foreground hover:bg-muted/80'
-            }`}
-          >
-            {f.label}
-            {f.value !== 'all' && (
-              <span className="ml-1.5 opacity-70">
-                ({(people ?? []).filter((p: Person) => p.person_type === f.value && p.is_active && (participationFilter === 'all' || (participationFilter === 'unset' ? p.participation_status === null : p.participation_status === participationFilter))).length})
-              </span>
+            aria-pressed={filter === value}
+            onClick={() => setFilter(value)}
+            className={cn(
+              'inline-flex min-h-10 shrink-0 items-center rounded-full px-4 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+              filter === value ? 'bg-primary font-semibold text-primary-foreground' : 'bg-secondary text-secondary-foreground hover:bg-accent'
             )}
+          >
+            {label} ({countFor(value)})
           </button>
         ))}
       </div>
 
-      {/* Lista */}
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-sm text-muted-foreground">{filtered.length} de {active.length} personas</p>
+        <label className="flex items-center gap-2 text-sm">
+          <span className="text-muted-foreground">Participación:</span>
+          <select
+            value={participation}
+            onChange={(event) => setParticipation(event.target.value as ParticipationFilter)}
+            className="h-11 rounded-lg border border-input bg-background px-3 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            {PARTICIPATION_OPTIONS.map(({ value, label }) => (
+              <option key={value} value={value}>{label} ({active.filter((person: Person) => matchesParticipation(person, value)).length})</option>
+            ))}
+          </select>
+        </label>
+      </div>
+
       {isLoading ? (
-        <div className="space-y-2">
-          {[...Array(5)].map((_, i) => (
-            <div key={i} className="h-16 rounded-lg bg-muted animate-pulse" />
-          ))}
-        </div>
+        <div className="space-y-2">{[...Array(5)].map((_, i) => <div key={i} className="h-[72px] animate-pulse rounded-xl bg-muted" />)}</div>
       ) : filtered.length === 0 ? (
-        <div className="text-center py-12 text-muted-foreground">
-          {search || filter !== 'all' || participationFilter !== 'all'
-            ? 'No hay personas que coincidan con el filtro.'
-            : 'No hay personas registradas aún.'}
-        </div>
-      ) : (
-        <div className="space-y-2">
-          {filtered.map((person: Person) => (
-            <button
-              key={person.id}
-              onClick={() => navigate(`/people/${person.id}`)}
-              className="w-full text-left flex items-center gap-4 p-4 rounded-lg border bg-card hover:bg-accent transition-colors"
-            >
-              {/* Avatar con foto o iniciales */}
-              <div className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center shrink-0 overflow-hidden border border-border">
-                {person.avatar_url ? (
-                  <img
-                    src={person.avatar_url}
-                    alt={`${person.first_name} ${person.last_name}`}
-                    className="h-full w-full object-cover"
-                  />
-                ) : (
-                  <span className="text-sm font-semibold text-primary">
-                    {person.first_name[0]}{person.last_name[0]}
-                  </span>
-                )}
-              </div>
-
-              {/* Nombre y datos */}
-              <div className="flex-1 min-w-0">
-                <p className="font-medium truncate">
-                  {person.last_name}, {person.first_name}
-                </p>
-                <p className="text-sm text-muted-foreground truncate">
-                  {person.phone ?? person.email ?? 'Sin contacto registrado'}
-                </p>
-              </div>
-
-              <div className="flex flex-col items-end gap-1 shrink-0">
-                <PersonBadge type={person.person_type as PersonType} />
-                <span className="text-xs text-muted-foreground">
-                  {person.participation_status === 'active' ? 'Activo' : person.participation_status === 'inactive' ? 'Inactivo' : 'Sin definir'}
-                </span>
-              </div>
-            </button>
-          ))}
-        </div>
-      )}
-
-      {/* Total */}
-      {!isLoading && (
-        <p className="text-xs text-muted-foreground text-right">
-          {filtered.length} de {(people ?? []).filter((p: Person) => p.is_active).length} personas
+        <p className="py-12 text-center text-muted-foreground">
+          {search || filter !== 'all' || participation !== 'all' ? 'No hay personas que coincidan con el filtro.' : 'No hay personas registradas aún.'}
         </p>
+      ) : (
+        <ul className="divide-y overflow-hidden rounded-2xl border bg-card">
+          {filtered.map((person: Person) => (
+            <li key={person.id}>
+              <Link
+                to={`/people/${person.id}`}
+                className={cn(
+                  'flex min-h-[72px] items-center gap-3 px-4 py-2.5 transition-colors hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
+                  person.participation_status === 'inactive' && 'bg-gold/10'
+                )}
+              >
+                <span className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-accent font-bold text-accent-foreground">
+                  {person.avatar_url ? (
+                    <img src={person.avatar_url} alt="" width={44} height={44} className="size-full object-cover" />
+                  ) : (
+                    <span aria-hidden="true">{person.first_name[0]}{person.last_name[0]}</span>
+                  )}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-base font-semibold">{person.last_name}, {person.first_name}</span>
+                  <span className="mt-0.5 block truncate text-sm text-muted-foreground">
+                    {PERSON_TYPE_LABELS[person.person_type as PersonType]} · {person.phone ?? person.email ?? 'Sin contacto registrado'}
+                  </span>
+                </span>
+                <ParticipationBadge status={person.participation_status as 'active' | 'inactive' | null} className="shrink-0" />
+              </Link>
+            </li>
+          ))}
+        </ul>
       )}
     </div>
   )

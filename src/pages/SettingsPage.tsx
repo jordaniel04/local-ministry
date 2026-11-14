@@ -1,11 +1,61 @@
-﻿import { BookOpen, Church, Settings2, Users, ShieldCheck } from 'lucide-react'
+﻿import { BookOpen, ChevronRight, ClipboardCheck, RefreshCw, ShieldCheck, type LucideIcon } from 'lucide-react'
 import { Link } from 'react-router-dom'
-const sections = [
-  { to: '/people', label: 'Personas', description: 'Registro, datos personales y estado de cada persona.', icon: Users, tone: 'bg-sky-500/10 text-sky-700 dark:text-sky-300' },
-  { to: '/ministries', label: 'Ministerios', description: 'Catálogo de ministerios y líderes asignados.', icon: Church, tone: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300' },
-  { to: '/settings/formation-routes', label: 'Rutas de formación', description: 'Crea rutas y administra sus manuales y lecciones.', icon: BookOpen, tone: 'bg-teal-500/10 text-teal-700 dark:text-teal-300' },
-  { to: '/settings/study-cycles', label: 'Ciclos de estudio', description: 'Administra el ciclo, sus módulos y el módulo activo.', icon: BookOpen, tone: 'bg-amber-500/10 text-amber-600' },
-  { to: '/settings/assessment-plan', label: 'Plan de notas', description: 'Define la escala, los componentes y sus ponderaciones por manual.', icon: Settings2, tone: 'bg-violet-500/10 text-violet-700 dark:text-violet-300' },
-  { to: '/settings/access', label: 'Usuarios y permisos', description: 'Asigna roles y módulos editables para cada cuenta.', icon: ShieldCheck, tone: 'bg-sky-500/10 text-sky-700 dark:text-sky-300' },
+import { useLocalRoute } from '@/features/formation/hooks/useEnrollment'
+import { useActiveStudyCycle } from '@/features/formation/hooks/useStudyCycles'
+
+type Entry = { to: string; label: string; description: string; icon: LucideIcon }
+
+const GROUPS: { title: string; entries: Entry[] }[] = [
+  {
+    title: 'Formación',
+    entries: [
+      { to: '/settings/formation-routes', label: 'Rutas de formación', description: 'Rutas, manuales y lecciones.', icon: BookOpen },
+      { to: '/settings/study-cycles', label: 'Ciclos de estudio', description: 'Ciclo en curso y sus manuales.', icon: RefreshCw },
+      { to: '/settings/assessment-plan', label: 'Plan de notas', description: 'Escala y ponderaciones por manual.', icon: ClipboardCheck },
+    ],
+  },
+  {
+    title: 'Accesos',
+    entries: [
+      { to: '/settings/access', label: 'Usuarios y permisos', description: 'Roles y módulos editables por cuenta.', icon: ShieldCheck },
+    ],
+  },
 ]
-export function SettingsPage() { return <div className="space-y-6"><div className="rounded-2xl border bg-card p-6"><div className="flex items-center gap-3"><span className="flex size-11 items-center justify-center rounded-xl bg-primary/10 text-primary"><Settings2 className="size-5" /></span><div><h1 className="text-2xl font-bold">Configuración</h1><p className="mt-1 text-sm text-muted-foreground">Administra los catálogos y registros generales de EsLider.</p></div></div></div><div><h2 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">Catálogos y registros</h2><div className="mt-3 grid gap-4 md:grid-cols-2 xl:grid-cols-3">{sections.map(({ to, label, description, icon: Icon, tone }) => <Link key={to} to={to} className="group rounded-2xl border bg-card p-5 transition hover:-translate-y-0.5 hover:border-primary/50 hover:shadow-sm"><span className={`flex size-10 items-center justify-center rounded-xl ${tone}`}><Icon className="size-5" /></span><h3 className="mt-4 font-semibold">{label}</h3><p className="mt-1 text-sm leading-5 text-muted-foreground">{description}</p><span className="mt-4 block text-sm font-medium text-primary">Abrir →</span></Link>)}</div></div></div> }
+
+export function SettingsPage() {
+  const { data: activeCycle } = useActiveStudyCycle()
+  const { data: route } = useLocalRoute()
+
+  return (
+    <div className="space-y-5">
+      <header className="flex flex-col gap-1 md:flex-row md:items-baseline md:justify-between md:gap-4">
+        <h1 className="text-2xl font-bold md:text-3xl">Administración</h1>
+        <p className="text-sm text-muted-foreground">
+          Ciclo en curso: {activeCycle?.name ?? 'ninguno'}{route ? ` · Ruta: ${route.name}` : ''}
+        </p>
+      </header>
+
+      <div className="grid items-start gap-6 md:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+        {GROUPS.map((group) => (
+          <section key={group.title} aria-labelledby={`group-${group.title}`}>
+            <h2 id={`group-${group.title}`} className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground">{group.title}</h2>
+            <ul className="overflow-hidden rounded-2xl border">
+              {group.entries.map(({ to, label, description, icon: Icon }) => (
+                <li key={to} className="border-b last:border-b-0">
+                  <Link to={to} className="flex min-h-20 items-center gap-3.5 px-4 py-3 hover:bg-muted/40">
+                    <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-accent text-accent-foreground"><Icon className="size-5" aria-hidden="true" /></span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block font-semibold">{label}</span>
+                      <span className="block text-sm text-muted-foreground">{description}</span>
+                    </span>
+                    <ChevronRight className="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
+      </div>
+    </div>
+  )
+}

@@ -1,13 +1,16 @@
 import { useState } from 'react'
-import { Pencil, Trash2, CheckCircle, Clock, Loader2 } from 'lucide-react'
+import { CalendarDays, Check, Clock, MoreVertical, User } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
+import { useConfirm } from '@/components/useConfirm'
 import { cn } from '@/lib/utils'
 import { useUpdateTaskStatus, useDeleteTask } from '../hooks/useTasks'
 import {
   TASK_STATUS_LABELS,
   TASK_TYPE_LABELS,
   TASK_STATUS_COLORS,
+  formatTaskDate,
+  isTaskOverdue,
 } from '../types'
 import type { TaskWithRelations, TaskStatus } from '../types'
 
@@ -19,147 +22,110 @@ type Props = {
 export function TaskCard({ task, onEdit }: Props) {
   const updateStatus = useUpdateTaskStatus()
   const deleteTask = useDeleteTask()
+  const confirm = useConfirm()
   const [showResultInput, setShowResultInput] = useState(false)
   const [resultNotes, setResultNotes] = useState(task.result_notes ?? '')
+  const [menuOpen, setMenuOpen] = useState(false)
 
+  const status = task.status as TaskStatus
+  const StatusIcon = status === 'done' ? Check : Clock
   const assignedName = task.assigned_person
     ? `${task.assigned_person.last_name}, ${task.assigned_person.first_name}`
     : '—'
-
   const relatedName = task.related_person
     ? `${task.related_person.last_name}, ${task.related_person.first_name}`
     : null
-
-  const isOverdue =
-    task.due_date &&
-    task.status !== 'done' &&
-    new Date(task.due_date) < new Date()
+  const overdue = isTaskOverdue(task)
 
   async function handleMarkDone() {
-    await updateStatus.mutateAsync({
-      id: task.id,
-      status: 'done',
-      result_notes: resultNotes || undefined,
-    })
+    await updateStatus.mutateAsync({ id: task.id, status: 'done', result_notes: resultNotes || undefined })
     setShowResultInput(false)
   }
 
-  async function handleMarkInProgress() {
-    await updateStatus.mutateAsync({ id: task.id, status: 'in_progress' })
-  }
-
   async function handleDelete() {
-    if (!confirm(`¿Eliminar la tarea "${task.title}"?`)) return
+    setMenuOpen(false)
+    if (!(await confirm({ title: `¿Eliminar la tarea "${task.title}"?` }))) return
     await deleteTask.mutateAsync(task.id)
   }
 
   return (
-    <div className={cn('border rounded-lg bg-card p-4 space-y-3', isOverdue && 'border-destructive/50')}>
-      {/* Cabecera */}
-      <div className="flex items-start justify-between gap-2">
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="font-medium truncate">{task.title}</span>
-            <span className={cn('text-xs px-2 py-0.5 rounded-full font-medium', TASK_STATUS_COLORS[task.status as TaskStatus])}>
-              {TASK_STATUS_LABELS[task.status as TaskStatus]}
+    <li className={cn('list-none space-y-2.5 rounded-2xl border bg-card p-4', overdue && 'border-destructive/50')}>
+      <div className="flex items-start gap-2">
+        <div className="min-w-0 flex-1">
+          <h3 className="text-base font-semibold">{task.title}</h3>
+          <div className="mt-1.5 flex flex-wrap gap-1.5">
+            <span className={cn('inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold', TASK_STATUS_COLORS[status])}>
+              <StatusIcon className="size-3" strokeWidth={3} aria-hidden="true" />
+              {TASK_STATUS_LABELS[status]}
             </span>
-            <span className="text-xs text-muted-foreground bg-muted px-2 py-0.5 rounded-full">
+            {overdue && <span className="rounded-full bg-destructive/10 px-2.5 py-1 text-xs font-semibold text-destructive">Vencida</span>}
+            <span className="rounded-full bg-muted px-2.5 py-1 text-xs text-muted-foreground">
               {TASK_TYPE_LABELS[task.task_type as keyof typeof TASK_TYPE_LABELS]}
             </span>
           </div>
-          {task.description && (
-            <p className="text-sm text-muted-foreground mt-1">{task.description}</p>
-          )}
         </div>
 
-        <div className="flex items-center gap-1 shrink-0">
-          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => onEdit(task)}>
-            <Pencil className="h-3.5 w-3.5" />
+        <div className="relative -mr-2 -mt-2 shrink-0">
+          <Button variant="ghost" size="icon" aria-label={`Más acciones de ${task.title}`} aria-expanded={menuOpen} onClick={() => setMenuOpen((open) => !open)}>
+            <MoreVertical />
           </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-8 w-8 text-muted-foreground hover:text-destructive"
-            onClick={handleDelete}
-            disabled={deleteTask.isPending}
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-          </Button>
-        </div>
-      </div>
-
-      {/* Metadatos */}
-      <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
-        <span>👤 {assignedName}</span>
-        {relatedName && <span>→ {relatedName}</span>}
-        {task.ministry?.name && <span>🏛 {task.ministry.name}</span>}
-        {task.due_date && (
-          <span className={cn(isOverdue && 'text-destructive font-medium')}>
-            📅 {new Date(task.due_date).toLocaleDateString('es-CO')}
-            {isOverdue && ' · Vencida'}
-          </span>
-        )}
-      </div>
-
-      {/* Notas de resultado (si ya está done) */}
-      {task.status === 'done' && task.result_notes && (
-        <div className="bg-muted/50 rounded-md px-3 py-2 text-sm">
-          <span className="text-muted-foreground text-xs font-medium uppercase tracking-wide">Resultado: </span>
-          {task.result_notes}
-        </div>
-      )}
-
-      {/* Acciones de estado */}
-      {task.status !== 'done' && (
-        <div className="flex flex-wrap gap-2 pt-1">
-          {task.status === 'pending' && (
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={handleMarkInProgress}
-              disabled={updateStatus.isPending}
-            >
-              <Loader2 className="h-3.5 w-3.5 mr-1.5" />
-              Iniciar
-            </Button>
-          )}
-          {!showResultInput ? (
-            <Button
-              size="sm"
-              variant="outline"
-              className="text-green-700 border-green-300 hover:bg-green-50"
-              onClick={() => setShowResultInput(true)}
-            >
-              <CheckCircle className="h-3.5 w-3.5 mr-1.5" />
-              Completar
-            </Button>
-          ) : (
-            <div className="w-full space-y-2">
-              <Textarea
-                placeholder="Notas del resultado (opcional)..."
-                value={resultNotes}
-                onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => setResultNotes(e.target.value)}
-                rows={2}
-                className="text-sm"
-              />
-              <div className="flex gap-2">
-                <Button size="sm" onClick={handleMarkDone} disabled={updateStatus.isPending}>
-                  <CheckCircle className="h-3.5 w-3.5 mr-1.5" />
-                  Marcar como completada
-                </Button>
-                <Button size="sm" variant="ghost" onClick={() => setShowResultInput(false)}>
-                  Cancelar
-                </Button>
+          {menuOpen && (
+            <>
+              <div className="fixed inset-0 z-10" onClick={() => setMenuOpen(false)} aria-hidden="true" />
+              <div className="absolute right-0 top-full z-20 mt-1 w-40 rounded-lg border bg-popover p-1 shadow-md">
+                <button type="button" onClick={() => { setMenuOpen(false); onEdit(task) }} className="flex min-h-11 w-full items-center rounded-md px-3 text-left text-sm hover:bg-muted">Editar</button>
+                <button type="button" onClick={() => void handleDelete()} disabled={deleteTask.isPending} className="flex min-h-11 w-full items-center rounded-md px-3 text-left text-sm text-destructive hover:bg-destructive/10">Eliminar</button>
               </div>
-            </div>
-          )}
-          {task.status === 'in_progress' && !showResultInput && (
-            <span className="flex items-center gap-1 text-xs text-muted-foreground">
-              <Clock className="h-3 w-3" /> En progreso
-            </span>
+            </>
           )}
         </div>
+      </div>
+
+      {task.description && <p className="text-sm text-muted-foreground">{task.description}</p>}
+
+      <div className="space-y-1 text-sm text-muted-foreground">
+        <p className="flex items-center gap-1.5"><User className="size-4 shrink-0" aria-hidden="true" /> {assignedName}{task.ministry?.name ? ` · ${task.ministry.name}` : ''}</p>
+        {relatedName && <p className="flex items-center gap-1.5"><User className="size-4 shrink-0" aria-hidden="true" /> Para: {relatedName}</p>}
+        <p className={cn('flex items-center gap-1.5', overdue && 'font-semibold text-destructive')}>
+          <CalendarDays className="size-4 shrink-0" aria-hidden="true" />
+          {task.due_date ? `Vence ${formatTaskDate(task.due_date)}` : 'Sin fecha'}
+        </p>
+      </div>
+
+      {status === 'done' && task.result_notes && (
+        <p className="rounded-lg bg-muted/50 px-3 py-2 text-sm">
+          <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Resultado: </span>
+          {task.result_notes}
+        </p>
       )}
-    </div>
+
+      {status !== 'done' && (
+        showResultInput ? (
+          <div className="space-y-2">
+            <Textarea
+              placeholder="Notas del resultado (opcional)…"
+              aria-label="Notas del resultado"
+              value={resultNotes}
+              onChange={(event: React.ChangeEvent<HTMLTextAreaElement>) => setResultNotes(event.target.value)}
+              rows={2}
+              className="text-base"
+            />
+            <div className="flex gap-2">
+              <Button className="h-12 flex-1 md:h-10" onClick={() => void handleMarkDone()} disabled={updateStatus.isPending}>Marcar como completada</Button>
+              <Button variant="ghost" className="h-12 md:h-10" onClick={() => setShowResultInput(false)}>Cancelar</Button>
+            </div>
+          </div>
+        ) : (
+          <div className="flex gap-2.5">
+            <Button className="h-12 flex-1 md:h-10" onClick={() => setShowResultInput(true)}>Completar</Button>
+            {status === 'pending' && (
+              <Button variant="outline" className="h-12 border-primary px-5 text-primary md:h-10" onClick={() => updateStatus.mutate({ id: task.id, status: 'in_progress' })} disabled={updateStatus.isPending}>
+                Iniciar
+              </Button>
+            )}
+          </div>
+        )
+      )}
+    </li>
   )
 }

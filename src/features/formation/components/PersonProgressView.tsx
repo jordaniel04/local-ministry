@@ -53,13 +53,13 @@ export function PersonProgressView({ selectedPersonId = '', onPersonChange }: Pr
   return (
     <section className="space-y-5">
       <div className="max-w-md">
-        <label className="mb-1.5 block text-sm font-medium">Estudiante</label>
+        <span className="mb-1.5 block text-sm font-semibold">Persona</span>
         <Select value={currentPersonId} onValueChange={(value) => selectPerson(value ?? '')}>
-          <SelectTrigger className="w-full">
-            <SelectValue placeholder="Seleccionar estudiante...">
+          <SelectTrigger className="h-12 w-full md:h-10" aria-label="Persona">
+            <SelectValue placeholder="Seleccionar persona…">
               {selectedPerson
                 ? `${selectedPerson.first_name} ${selectedPerson.last_name}`
-                : 'Seleccionar estudiante...'}
+                : 'Seleccionar persona…'}
             </SelectValue>
           </SelectTrigger>
           <SelectContent>
@@ -75,7 +75,7 @@ export function PersonProgressView({ selectedPersonId = '', onPersonChange }: Pr
       {!currentPersonId && (
         <div className="rounded-2xl border border-dashed px-5 py-10 text-center">
           <Route className="mx-auto size-9 text-muted-foreground/60" />
-          <p className="mt-3 font-medium">Selecciona un estudiante</p>
+          <p className="mt-3 font-medium">Selecciona una persona</p>
           <p className="mt-1 text-sm text-muted-foreground">
             Verás su recorrido completo y podrás revisar cada lección.
           </p>
@@ -93,13 +93,13 @@ export function PersonProgressView({ selectedPersonId = '', onPersonChange }: Pr
 
       {currentPersonId && !isLoading && (modules ?? []).length === 0 && (
         <p className="rounded-2xl border border-dashed p-8 text-center text-sm text-muted-foreground">
-          {route ? 'La ruta en curso no tiene manuales activos.' : 'No hay una ruta en curso. Inicia un ciclo desde Configuración.'}
+          {route ? 'La ruta en curso no tiene manuales activos.' : 'No hay una ruta en curso. Inicia un ciclo desde Administración.'}
         </p>
       )}
 
       {currentPersonId && !isLoading && (modules ?? []).length > 0 && (
         <>
-          <div className="overflow-hidden rounded-2xl border bg-gradient-to-br from-primary/10 via-card to-card p-4 sm:p-6">
+          <div className="overflow-hidden rounded-2xl border bg-secondary p-4 sm:p-6">
             <div className="flex items-center gap-4">
               {selectedPerson?.avatar_url ? (
                 <img
@@ -115,11 +115,11 @@ export function PersonProgressView({ selectedPersonId = '', onPersonChange }: Pr
                 </div>
               )}
               <div className="min-w-0 flex-1">
-                <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">Ruta individual</p>
+                <p className="text-xs font-semibold uppercase tracking-wide text-primary">Ruta individual</p>
                 <h2 className="truncate text-lg font-bold sm:text-xl">
                   {selectedPerson
                     ? `${selectedPerson.first_name} ${selectedPerson.last_name}`
-                    : 'Estudiante'}
+                    : 'Persona'}
                 </h2>
                 <p className="mt-1 text-xs text-muted-foreground sm:text-sm">
                   {totalCompleted} de {totalLessons} lecciones completadas
@@ -129,7 +129,7 @@ export function PersonProgressView({ selectedPersonId = '', onPersonChange }: Pr
             </div>
             <div className="mt-4 h-2.5 overflow-hidden rounded-full bg-background/80">
               <div
-                className="h-full rounded-full bg-gradient-to-r from-sky-500 via-cyan-500 to-primary transition-all"
+                className="h-full rounded-full bg-primary transition-all"
                 style={{ width: `${overallProgress}%` }}
               />
             </div>
@@ -150,7 +150,7 @@ export function PersonProgressView({ selectedPersonId = '', onPersonChange }: Pr
                   <div
                     className={cn(
                       'relative z-10 mt-4 flex size-10 shrink-0 items-center justify-center rounded-full border-4 border-background font-bold shadow-sm sm:size-12',
-                      isComplete && 'bg-emerald-600 text-white',
+                      isComplete && 'bg-accent text-accent-foreground',
                       isStarted && !isComplete && 'bg-primary text-primary-foreground',
                       !isStarted && 'bg-muted text-muted-foreground'
                     )}
@@ -161,7 +161,8 @@ export function PersonProgressView({ selectedPersonId = '', onPersonChange }: Pr
                   <div className="min-w-0 flex-1 overflow-hidden rounded-2xl border bg-card shadow-sm">
                     <button
                       type="button"
-                      className="flex w-full items-center gap-3 p-4 text-left"
+                      className="flex min-h-16 w-full items-center gap-3 p-4 text-left"
+                      aria-expanded={isExpanded}
                       onClick={() => setExpandedModuleId(isExpanded ? null : module.id)}
                     >
                       <div className="min-w-0 flex-1">
@@ -169,8 +170,8 @@ export function PersonProgressView({ selectedPersonId = '', onPersonChange }: Pr
                           <h3 className="font-semibold">{module.name}</h3>
                           <span
                             className={cn(
-                              'rounded-full px-2 py-0.5 text-[11px] font-medium',
-                              isComplete && 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300',
+                              'rounded-full px-2.5 py-0.5 text-xs font-semibold',
+                              isComplete && 'bg-accent text-accent-foreground',
                               isStarted && !isComplete && 'bg-primary/10 text-primary',
                               !isStarted && 'bg-muted text-muted-foreground'
                             )}
@@ -181,7 +182,7 @@ export function PersonProgressView({ selectedPersonId = '', onPersonChange }: Pr
                         <div className="mt-2 flex items-center gap-3">
                           <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
                             <div
-                              className={cn('h-full rounded-full', isComplete ? 'bg-emerald-600' : 'bg-primary')}
+                              className={cn('h-full rounded-full', 'bg-primary')}
                               style={{ width: `${moduleProgress}%` }}
                             />
                           </div>
@@ -217,12 +218,12 @@ export function PersonProgressView({ selectedPersonId = '', onPersonChange }: Pr
             })}
 
             <div className="relative flex items-center gap-3 pt-1 sm:gap-4">
-              <div className="relative z-10 flex size-10 shrink-0 items-center justify-center rounded-full border-4 border-background bg-amber-400 text-amber-950 shadow-sm sm:size-12">
+              <div className="relative z-10 flex size-10 shrink-0 items-center justify-center rounded-full border-4 border-background bg-gold text-warning-foreground shadow-sm sm:size-12">
                 {overallProgress === 100 ? <Check className="size-5" /> : <Circle className="size-4" />}
               </div>
-              <div className="flex-1 rounded-2xl border border-dashed bg-amber-50/70 p-4 dark:bg-amber-950/20">
+              <div className="flex-1 rounded-2xl border border-dashed border-gold/60 bg-gold/10 p-4">
                 <div className="flex items-center gap-2">
-                  <BookOpen className="size-4 text-amber-700 dark:text-amber-400" />
+                  <BookOpen className="size-4 text-warning-foreground" />
                   <span className="font-semibold">Meta de la ruta</span>
                 </div>
                 <p className="mt-1 text-xs text-muted-foreground">

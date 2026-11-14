@@ -1,8 +1,23 @@
 import { useState } from 'react'
-import { Pencil, Route } from 'lucide-react'
+import { Check, Plus } from 'lucide-react'
+import { ChipPicker } from '@/components/ChipPicker'
+import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
 import { useFormationRoutes, useRouteModules } from '../hooks/useRoutes'
 import { useModules } from '../hooks/useFormation'
 import { useActivateStudyCycle, useAddModuleToStudyCycle, useCreateStudyCycle, useStudyCycles, useStudyCycleModules, useUpdateStudyCycle, useUpdateStudyCycleModuleStatus } from '../hooks/useStudyCycles'
+
+type ModuleStatus = 'pending' | 'active' | 'completed' | 'paused'
+
+const MODULE_STATUS_LABELS: Record<ModuleStatus, string> = {
+  pending: 'Pendiente',
+  active: 'Activo',
+  completed: 'Terminado',
+  paused: 'Pausado',
+}
+
+type DialogMode = 'create' | 'edit' | null
 
 export function StudyCycleSettings() {
   const { data: routes = [], isLoading: routeLoading, error: routeError } = useFormationRoutes()
@@ -20,10 +35,11 @@ export function StudyCycleSettings() {
   const updateModule = useUpdateStudyCycleModuleStatus()
   const addModuleMutation = useAddModuleToStudyCycle()
   const [selectedCycleId, setSelectedCycleId] = useState<string | null>(null)
+  const [dialog, setDialog] = useState<DialogMode>(null)
   const [name, setName] = useState('')
   const [startsOn, setStartsOn] = useState('')
-  const [editingId, setEditingId] = useState<string | null>(null)
   const [message, setMessage] = useState('')
+  const [dialogError, setDialogError] = useState('')
 
   const selectedCycle = cycles.find((cycle) => cycle.id === selectedCycleId) ?? activeCycle ?? cycles[0]
   const selectedCycleRoute = routes.find((item) => item.id === selectedCycle?.route_id)
@@ -34,17 +50,28 @@ export function StudyCycleSettings() {
     .map((entry) => ({ module: modules.find((module) => module.id === entry.module_id), orderIndex: entry.order_index }))
     .filter((entry) => entry.module?.is_active)
 
-  async function create(event: React.FormEvent) {
+  function openDialog(mode: 'create' | 'edit') {
+    setDialogError('')
+    setName(mode === 'edit' && selectedCycle ? selectedCycle.name : '')
+    setStartsOn(mode === 'edit' && selectedCycle ? selectedCycle.starts_on ?? '' : '')
+    setDialog(mode)
+  }
+
+  async function submit(event: React.FormEvent) {
     event.preventDefault()
-    if (!name.trim() || !creationRoute || creationRouteModules.length === 0) return
-    setMessage('')
+    if (!name.trim()) return
+    setDialogError('')
     try {
-      const cycle = await createCycle.mutateAsync({ route_id: creationRoute.id, name: name.trim(), starts_on: startsOn || null })
-      setSelectedCycleId(cycle.id)
-      setName('')
-      setStartsOn('')
+      if (dialog === 'create') {
+        if (!creationRoute || creationRouteModules.length === 0) return
+        const cycle = await createCycle.mutateAsync({ route_id: creationRoute.id, name: name.trim(), starts_on: startsOn || null })
+        setSelectedCycleId(cycle.id)
+      } else if (selectedCycle) {
+        await updateCycle.mutateAsync({ id: selectedCycle.id, name: name.trim(), starts_on: startsOn || null })
+      }
+      setDialog(null)
     } catch {
-      setMessage('No se pudo crear el ciclo. Revisa la conexión y vuelve a intentar.')
+      setDialogError(dialog === 'create' ? 'No se pudo crear el ciclo. Revisa la conexión y vuelve a intentar.' : 'No se pudo guardar el ciclo.')
     }
   }
 
@@ -58,19 +85,6 @@ export function StudyCycleSettings() {
       setMessage('No se pudo iniciar el ciclo. Comprueba que tenga manuales y que la migración esté aplicada.')
     }
   }
-  async function saveEdit(event: React.FormEvent) {
-    event.preventDefault()
-    if (!editingId || !name.trim()) return
-    setMessage('')
-    try {
-      await updateCycle.mutateAsync({ id: editingId, name: name.trim(), starts_on: startsOn || null })
-      setEditingId(null)
-      setName('')
-      setStartsOn('')
-    } catch {
-      setMessage('No se pudo guardar el ciclo.')
-    }
-  }
 
   async function addModule(moduleId: string, orderIndex: number) {
     if (!selectedCycle) return
@@ -82,7 +96,7 @@ export function StudyCycleSettings() {
     }
   }
 
-  async function changeStatus(moduleId: string, status: 'pending' | 'active' | 'completed' | 'paused') {
+  async function changeStatus(moduleId: string, status: ModuleStatus) {
     if (!selectedCycle) return
     setMessage('')
     try {
@@ -92,29 +106,131 @@ export function StudyCycleSettings() {
     }
   }
 
-  return <section className="rounded-2xl border bg-card p-5">
-    <div className="flex items-start gap-3"><span className="flex size-10 items-center justify-center rounded-xl bg-primary/10 text-primary"><Route className="size-5" /></span><div><h2 className="font-semibold">Ciclos de estudio</h2><p className="mt-1 max-w-2xl text-sm text-muted-foreground">Cada ciclo usa los manuales de su ruta de formación. Aquí defines cuáles se cursan y su estado.</p></div></div>
-    <p className="mt-4 rounded-lg border bg-primary/5 px-3 py-2 text-sm">Ciclo en curso: <strong>{activeCycle?.name ?? 'Ninguno'}</strong>{activeCycle ? ` · Ruta: ${routes.find((item) => item.id === activeCycle.route_id)?.name ?? 'No disponible'}` : ''}</p>
-    {routeError && <p className="mt-3 text-sm text-destructive">No se pudieron cargar las rutas. No es posible crear ciclos.</p>}
-    {message && <p role="alert" className="mt-3 text-sm text-destructive">{message}</p>}
-    <form onSubmit={create} className="mt-5 space-y-4 rounded-xl border bg-muted/20 p-4">
-      <div>
-        <h3 className="font-medium">Crear ciclo de estudio</h3>
-        <p className="mt-1 text-sm text-muted-foreground">El nuevo ciclo quedará asociado a esta ruta y podrá usar sus manuales.</p>
-      </div>
-      <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_180px]">
-        <label className="space-y-1 text-sm font-medium">Nombre del ciclo
-          <input value={name} onChange={(event) => setName(event.target.value)} className="block h-10 w-full rounded-lg border bg-background px-3 text-sm font-normal" placeholder="Ejemplo: Ciclo 2026 - 2027" required />
-        </label>
-        <label className="space-y-1 text-sm font-medium">Fecha de inicio
-          <input type="date" value={startsOn} onChange={(event) => setStartsOn(event.target.value)} className="block h-10 w-full rounded-lg border bg-background px-3 text-sm font-normal" />
-        </label>
-      </div>
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <label className="min-w-0 text-sm font-medium">Ruta de formación<select value={creationRoute?.id ?? ''} onChange={(event) => setCreationRouteId(event.target.value)} disabled={routeLoading} className="mt-1 block h-10 w-full min-w-0 rounded-lg border bg-background px-3 font-normal sm:min-w-64"><option value="" disabled>Seleccionar ruta...</option>{routes.filter((item) => item.is_active).map((item) => <option key={item.id} value={item.id}>{item.name} · Versión {item.version}</option>)}</select><span className="mt-1 block text-xs font-normal text-muted-foreground">El ciclo usará únicamente los manuales de esta ruta.{creationRoute && !creationModulesLoading && creationRouteModules.length === 0 ? ' Agrega al menos un manual antes de crear el ciclo.' : ''}</span></label>
-        <button type="submit" disabled={createCycle.isPending || !creationRoute || creationModulesLoading || creationRouteModules.length === 0} className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:opacity-50">Crear ciclo</button>
-      </div>
-    </form>
-    <div className="mt-5 grid gap-5 lg:grid-cols-[280px_minmax(0,1fr)]"><div className="space-y-2">{cycles.map((cycle) => editingId === cycle.id ? <form key={cycle.id} onSubmit={saveEdit} className="space-y-2 rounded-lg border p-3"><input value={name} onChange={(event) => setName(event.target.value)} className="h-9 w-full rounded border bg-background px-2 text-sm" required /><input type="date" value={startsOn} onChange={(event) => setStartsOn(event.target.value)} className="h-9 w-full rounded border bg-background px-2 text-sm" /><div className="flex gap-2"><button className="rounded bg-primary px-2 py-1 text-xs text-primary-foreground">Guardar</button><button type="button" onClick={() => setEditingId(null)} className="rounded border px-2 py-1 text-xs">Cancelar</button></div></form> : <button type="button" key={cycle.id} onClick={() => setSelectedCycleId(cycle.id)} className={`flex w-full items-center justify-between rounded-lg border px-3 py-3 text-left text-sm ${selectedCycle?.id === cycle.id ? 'border-primary bg-primary/5' : ''}`}><span><span className="block font-medium">{cycle.name}</span><span className="text-xs text-muted-foreground">{cycle.status === 'active' ? 'En curso' : cycle.status === 'paused' ? 'No está en curso' : 'Cerrado'}</span></span><Pencil className="size-4 text-muted-foreground" onClick={(event) => { event.stopPropagation(); setEditingId(cycle.id); setName(cycle.name); setStartsOn(cycle.starts_on ?? '') }} /></button>)}</div><div className="min-w-0"><h3 className="font-semibold">Manuales del ciclo{selectedCycle ? ` · ${selectedCycle.name}` : ''}</h3>{selectedCycle && <p className="mt-1 text-xs text-muted-foreground">Ruta: {selectedCycleRoute?.name ?? 'No disponible'}</p>}{selectedCycle && selectedCycle.status !== 'active' && <button type="button" onClick={() => void activate()} disabled={cycleModules.length === 0 || activateCycle.isPending} className="mt-3 rounded-lg bg-primary px-3 py-2 text-sm font-medium text-primary-foreground disabled:opacity-50">Poner este ciclo en curso</button>}{selectedCycle && selectedCycle.status !== 'active' && cycleModules.length === 0 && <p className="mt-1 text-xs text-muted-foreground">Agrega al menos un manual al ciclo para iniciarlo.</p>}{!selectedCycle ? <p className="mt-2 text-sm text-muted-foreground">Crea o selecciona un ciclo para administrar sus manuales.</p> : routeModulesError ? <p className="mt-2 text-sm text-destructive">No se pudieron cargar los manuales de la ruta.</p> : routeModulesLoading || modulesLoading ? <p className="mt-2 text-sm text-muted-foreground">Cargando manuales...</p> : availableModules.length === 0 ? <p className="mt-2 text-sm text-muted-foreground">Esta ruta aún no tiene manuales activos.</p> : <div className="mt-3 space-y-2">{availableModules.map(({ module, orderIndex }) => { if (!module) return null; const item = cycleModules.find((entry: { module_id: string; status: string }) => entry.module_id === module.id); return <div key={module.id} className="flex min-w-0 items-center justify-between gap-3 rounded-lg border px-3 py-2"><span className="min-w-0 text-sm font-medium">{module.name}</span>{item ? <select value={item.status} onChange={(event) => void changeStatus(module.id, event.target.value as 'pending' | 'active' | 'completed' | 'paused')} className="h-8 shrink-0 rounded border bg-background px-2 text-xs"><option value="pending">Pendiente</option><option value="active">Activo</option><option value="completed">Terminado</option><option value="paused">Pausado</option></select> : <button type="button" onClick={() => void addModule(module.id, orderIndex)} className="rounded border px-2 py-1 text-xs">Agregar</button>}</div> })}</div>}</div></div>
-  </section>
+  const isActive = selectedCycle?.status === 'active'
+  const activeRoutes = routes.filter((item) => item.is_active)
+
+  return (
+    <div className="space-y-4">
+      <Button type="button" onClick={() => openDialog('create')} disabled={routeLoading || activeRoutes.length === 0} className="h-12 w-full md:ml-auto md:flex md:h-11 md:w-auto md:px-5">
+        <Plus className="size-4" aria-hidden="true" /> Nuevo ciclo
+      </Button>
+
+      {routeError && <p role="alert" className="text-sm text-destructive">No se pudieron cargar las rutas. No es posible crear ciclos.</p>}
+      {message && <p role="status" className="rounded-lg bg-secondary px-4 py-3 text-sm">{message}</p>}
+
+      {cycles.length === 0 ? (
+        <p className="rounded-2xl border border-dashed p-8 text-center text-sm text-muted-foreground">Todavía no hay ciclos. Crea el primero.</p>
+      ) : (
+        <>
+          <ChipPicker
+            label="Ciclo"
+            items={cycles.map((cycle) => ({ id: cycle.id, label: `${cycle.name}${cycle.status === 'active' ? ' · En curso' : ''}` }))}
+            value={selectedCycle?.id}
+            onChange={(id) => { setSelectedCycleId(id); setMessage('') }}
+          />
+
+          {selectedCycle && (
+            <>
+              <section className="flex items-start justify-between gap-3 rounded-2xl border p-4">
+                <div className="min-w-0">
+                  <h2 className="text-xl font-bold">{selectedCycle.name}</h2>
+                  <p className="mt-0.5 text-sm text-muted-foreground">
+                    Ruta: {selectedCycleRoute?.name ?? 'No disponible'}{selectedCycle.starts_on ? ` · Inicio ${new Date(`${selectedCycle.starts_on}T12:00:00`).toLocaleDateString('es-CO', { day: 'numeric', month: 'short', year: 'numeric' })}` : ''}
+                  </p>
+                  <span className={isActive
+                    ? 'mt-2 inline-flex items-center gap-1.5 rounded-full bg-accent px-2.5 py-1 text-xs font-semibold text-accent-foreground'
+                    : 'mt-2 inline-flex rounded-full bg-muted px-2.5 py-1 text-xs font-semibold text-muted-foreground'}>
+                    {isActive && <Check className="size-3" strokeWidth={3} aria-hidden="true" />}
+                    {isActive ? 'En curso' : selectedCycle.status === 'paused' ? 'No está en curso' : 'Cerrado'}
+                  </span>
+                </div>
+                <Button type="button" variant="ghost" className="font-semibold text-primary" onClick={() => openDialog('edit')}>Editar</Button>
+              </section>
+
+              {!isActive && (
+                <div className="space-y-2.5 rounded-2xl border border-gold/40 bg-gold/10 p-4">
+                  <p className="text-sm text-warning-foreground">
+                    {cycleModules.length === 0 ? 'Este ciclo no está en curso. Para iniciarlo debe tener al menos un manual.' : 'Este ciclo no está en curso.'}
+                  </p>
+                  <Button type="button" className="h-12 w-full md:h-11 md:w-auto" onClick={() => void activate()} disabled={cycleModules.length === 0 || activateCycle.isPending}>
+                    Poner este ciclo en curso
+                  </Button>
+                </div>
+              )}
+
+              <section className="space-y-2">
+                <h2 className="text-base font-semibold">Manuales del ciclo</h2>
+                {routeModulesError ? (
+                  <p role="alert" className="text-sm text-destructive">No se pudieron cargar los manuales de la ruta.</p>
+                ) : routeModulesLoading || modulesLoading ? (
+                  <div className="h-32 animate-pulse rounded-2xl bg-muted" />
+                ) : availableModules.length === 0 ? (
+                  <p className="rounded-2xl border border-dashed p-8 text-center text-sm text-muted-foreground">Esta ruta aún no tiene manuales activos.</p>
+                ) : (
+                  <ul className="overflow-hidden rounded-2xl border">
+                    {availableModules.map(({ module, orderIndex }) => {
+                      if (!module) return null
+                      const item = cycleModules.find((entry: { module_id: string; status: string }) => entry.module_id === module.id)
+                      return (
+                        <li key={module.id} className="flex min-h-16 items-center justify-between gap-3 border-b px-3.5 py-2 last:border-b-0">
+                          <span className="min-w-0 flex-1 font-semibold">{module.name}</span>
+                          {item ? (
+                            <select
+                              aria-label={`Estado de ${module.name}`}
+                              value={item.status}
+                              onChange={(event) => void changeStatus(module.id, event.target.value as ModuleStatus)}
+                              className="h-11 shrink-0 rounded-lg border border-input bg-background px-3 text-sm"
+                            >
+                              {(Object.keys(MODULE_STATUS_LABELS) as ModuleStatus[]).map((value) => <option key={value} value={value}>{MODULE_STATUS_LABELS[value]}</option>)}
+                            </select>
+                          ) : (
+                            <Button type="button" variant="outline" className="h-11 border-primary px-4 font-semibold text-primary" onClick={() => void addModule(module.id, orderIndex)}>Agregar</Button>
+                          )}
+                        </li>
+                      )
+                    })}
+                  </ul>
+                )}
+              </section>
+            </>
+          )}
+        </>
+      )}
+
+      <Dialog open={dialog !== null} onOpenChange={(open) => !open && setDialog(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>{dialog === 'create' ? 'Nuevo ciclo de estudio' : 'Editar ciclo'}</DialogTitle>
+            <DialogDescription>{dialog === 'create' ? 'El ciclo usará únicamente los manuales de la ruta elegida.' : 'Cambia el nombre o la fecha de inicio.'}</DialogDescription>
+          </DialogHeader>
+          <form onSubmit={submit} className="space-y-3">
+            <label className="block text-sm font-semibold">Nombre del ciclo
+              <Input className="mt-1.5 h-12 font-normal" value={name} onChange={(event: React.ChangeEvent<HTMLInputElement>) => setName(event.target.value)} placeholder="Ejemplo: Ciclo 2026 - 2027" required />
+            </label>
+            <label className="block text-sm font-semibold">Fecha de inicio
+              <Input className="mt-1.5 h-12 font-normal" type="date" value={startsOn} onChange={(event: React.ChangeEvent<HTMLInputElement>) => setStartsOn(event.target.value)} />
+            </label>
+            {dialog === 'create' && (
+              <label className="block text-sm font-semibold">Ruta de formación
+                <select value={creationRoute?.id ?? ''} onChange={(event) => setCreationRouteId(event.target.value)} className="mt-1.5 h-12 w-full rounded-lg border border-input bg-background px-3 text-base font-normal">
+                  <option value="" disabled>Seleccionar ruta…</option>
+                  {activeRoutes.map((item) => <option key={item.id} value={item.id}>{item.name} · Versión {item.version}</option>)}
+                </select>
+                {creationRoute && !creationModulesLoading && creationRouteModules.length === 0 && (
+                  <span className="mt-1 block text-xs font-normal text-warning-foreground">Agrega al menos un manual a esta ruta antes de crear el ciclo.</span>
+                )}
+              </label>
+            )}
+            {dialogError && <p role="alert" className="text-sm text-destructive">{dialogError}</p>}
+            <div className="flex gap-2 pt-1">
+              <Button type="button" variant="outline" className="h-12" onClick={() => setDialog(null)}>Cancelar</Button>
+              <Button type="submit" className="h-12 flex-1" disabled={createCycle.isPending || updateCycle.isPending || (dialog === 'create' && (!creationRoute || creationModulesLoading || creationRouteModules.length === 0))}>
+                {dialog === 'create' ? 'Crear ciclo' : 'Guardar cambios'}
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+    </div>
+  )
 }

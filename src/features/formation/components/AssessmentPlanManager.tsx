@@ -1,6 +1,11 @@
-import { useEffect, useMemo, useState } from 'react'
-import { Check, ChevronDown, ChevronUp, Pencil, Plus, Settings2, Trash2, X } from 'lucide-react'
+import { useMemo, useState } from 'react'
+import { ChevronDown, ChevronUp, Clock, Check, Plus } from 'lucide-react'
+import { ChipPicker } from '@/components/ChipPicker'
+import { RowMenu } from '@/components/RowMenu'
 import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
+import { useConfirm } from '@/components/useConfirm'
 import { useModules } from '../hooks/useFormation'
 import {
   useAddAssessmentComponent,
@@ -23,12 +28,18 @@ const COMPONENT_OPTIONS = [
   ['custom', 'Otro componente'],
 ] as const
 
-const RECOVERY_LABELS: Record<string, string> = {
+type RecoveryRule = 'manual' | 'replace_final' | 'replace_lowest' | 'average'
+
+const RECOVERY_LABELS: Record<RecoveryRule, string> = {
   manual: 'Decisión manual',
   replace_final: 'Reemplaza evaluación final',
   replace_lowest: 'Reemplaza nota más baja',
   average: 'Se promedia con la nota anterior',
 }
+
+type Dialog = 'create-plan' | 'edit-plan' | 'add-component' | 'edit-component' | null
+
+const selectClass = 'mt-1.5 h-12 w-full rounded-lg border border-input bg-background px-3 text-base font-normal'
 
 export function AssessmentPlanManager() {
   const { data: modules } = useModules()
@@ -39,41 +50,72 @@ export function AssessmentPlanManager() {
   const updateComponent = useUpdateAssessmentComponent()
   const reorderComponents = useReorderAssessmentComponents()
   const updatePlan = useUpdateAssessmentPlan()
+  const confirm = useConfirm()
+
   const [selectedPlanId, setSelectedPlanId] = useState('')
+  const [dialog, setDialog] = useState<Dialog>(null)
+  const [dialogError, setDialogError] = useState('')
+  const [message, setMessage] = useState('')
+  // Campos compartidos por los diálogos de plan.
   const [moduleId, setModuleId] = useState('')
   const [scaleMax, setScaleMax] = useState('')
   const [passingScore, setPassingScore] = useState('')
-  const [recoveryRule, setRecoveryRule] = useState<'manual' | 'replace_final' | 'replace_lowest' | 'average'>('manual')
+  const [recoveryRule, setRecoveryRule] = useState<RecoveryRule>('manual')
+  // Campos de los diálogos de componente.
   const [componentKey, setComponentKey] = useState<(typeof COMPONENT_OPTIONS)[number][0]>('attendance')
   const [componentName, setComponentName] = useState('Asistencia')
   const [weight, setWeight] = useState('')
-  const [message, setMessage] = useState('')
-  const [editingComponentId, setEditingComponentId] = useState('')
-  const [editingComponentName, setEditingComponentName] = useState('')
-  const [editingComponentWeight, setEditingComponentWeight] = useState('')
-  const [isEditingPlan, setIsEditingPlan] = useState(false)
-  const [editedScaleMax, setEditedScaleMax] = useState('')
-  const [editedPassingScore, setEditedPassingScore] = useState('')
-  const [editedRecoveryRule, setEditedRecoveryRule] = useState<'manual' | 'replace_final' | 'replace_lowest' | 'average'>('manual')
+  const [editingComponent, setEditingComponent] = useState<{ id: string; plan_id: string; weight: number } | null>(null)
 
   const activeModules = (modules ?? []).filter((module) => module.is_active)
-  const selectedPlan = (plans ?? []).find((plan) => plan.id === selectedPlanId) ?? null
-  const { data: components } = useAssessmentComponents(selectedPlanId)
+  const selectedPlan = (plans ?? []).find((plan) => plan.id === selectedPlanId) ?? (plans ?? [])[0] ?? null
+  const planId = selectedPlan?.id ?? ''
+  const { data: components } = useAssessmentComponents(planId)
   const totalWeight = (components ?? []).reduce((total, component) => total + Number(component.weight), 0)
   const usedComponentKeys = new Set((components ?? []).map((component) => component.component_key))
   const availableModules = activeModules.filter((module) => !(plans ?? []).some((plan) => plan.module_id === module.id))
   const remainingWeight = Math.max(0, 100 - totalWeight)
   const isPlanReady = Math.abs(totalWeight - 100) < 0.001
-
   const selectedModuleName = useMemo(() => activeModules.find((module) => module.id === moduleId)?.name ?? '', [activeModules, moduleId])
 
-  useEffect(() => {
+  function closeDialog() {
+    setDialog(null)
+    setDialogError('')
+  }
+
+  function openCreatePlan() {
+    setModuleId('')
+    setScaleMax('')
+    setPassingScore('')
+    setRecoveryRule('manual')
+    setDialogError('')
+    setDialog('create-plan')
+  }
+
+  function openEditPlan() {
     if (!selectedPlan) return
-    setEditedScaleMax(String(selectedPlan.scale_max))
-    setEditedPassingScore(String(selectedPlan.passing_score))
-    setEditedRecoveryRule(selectedPlan.recovery_rule)
-    setIsEditingPlan(false)
-  }, [selectedPlan])
+    setScaleMax(String(selectedPlan.scale_max))
+    setPassingScore(String(selectedPlan.passing_score))
+    setRecoveryRule(selectedPlan.recovery_rule)
+    setDialogError('')
+    setDialog('edit-plan')
+  }
+
+  function openAddComponent() {
+    setComponentKey('attendance')
+    setComponentName('Asistencia')
+    setWeight('')
+    setDialogError('')
+    setDialog('add-component')
+  }
+
+  function openEditComponent(component: { id: string; plan_id: string; name: string; weight: number }) {
+    setEditingComponent({ id: component.id, plan_id: component.plan_id, weight: Number(component.weight) })
+    setComponentName(component.name)
+    setWeight(String(component.weight))
+    setDialogError('')
+    setDialog('edit-component')
+  }
 
   function updateComponentKey(value: (typeof COMPONENT_OPTIONS)[number][0]) {
     setComponentKey(value)
@@ -81,41 +123,60 @@ export function AssessmentPlanManager() {
     setComponentName(value === 'custom' ? '' : found?.[1] ?? '')
   }
 
-  async function handleCreatePlan(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    setMessage('')
+  function scaleIsValid() {
     const max = Number(scaleMax)
     const passing = Number(passingScore)
-    if (!moduleId || !Number.isFinite(max) || !Number.isFinite(passing) || max <= 0 || passing < 0 || passing > max) {
-      setMessage('Revisa la escala y la nota mínima de aprobación.')
+    return Number.isFinite(max) && Number.isFinite(passing) && max > 0 && passing >= 0 && passing <= max
+  }
+
+  async function handleCreatePlan(event: React.FormEvent) {
+    event.preventDefault()
+    if (!moduleId || !scaleIsValid()) {
+      setDialogError('Revisa la escala y la nota mínima de aprobación.')
       return
     }
     try {
       const plan = await createPlan.mutateAsync({
         module_id: moduleId,
         name: `Plan de notas · ${selectedModuleName}`,
-        scale_max: max,
-        passing_score: passing,
+        scale_max: Number(scaleMax),
+        passing_score: Number(passingScore),
         recovery_rule: recoveryRule,
       })
       setSelectedPlanId(plan.id)
-      setModuleId('')
       setMessage('Plan creado. Ahora agrega los componentes y sus ponderaciones.')
+      closeDialog()
     } catch {
-      setMessage('No se pudo crear el plan. Puede que el manual ya tenga uno.')
+      setDialogError('No se pudo crear el plan. Puede que el manual ya tenga uno.')
     }
   }
 
-  async function handleAddComponent(event: React.FormEvent<HTMLFormElement>) {
+  async function handleUpdatePlan(event: React.FormEvent) {
+    event.preventDefault()
+    if (!selectedPlan) return
+    if (!scaleIsValid()) {
+      setDialogError('Revisa la escala y la nota mínima de aprobación.')
+      return
+    }
+    try {
+      await updatePlan.mutateAsync({ id: selectedPlan.id, scale_max: Number(scaleMax), passing_score: Number(passingScore), recovery_rule: recoveryRule })
+      setMessage('Criterios del plan actualizados.')
+      closeDialog()
+    } catch {
+      setDialogError('No se pudieron actualizar los criterios del plan.')
+    }
+  }
+
+  async function handleAddComponent(event: React.FormEvent) {
     event.preventDefault()
     if (!selectedPlan || !componentName.trim()) return
     const numericWeight = Number(weight)
     if (!Number.isFinite(numericWeight) || numericWeight <= 0 || numericWeight > remainingWeight) {
-      setMessage(`La ponderación debe ser mayor que 0 y no superar ${remainingWeight} %. `)
+      setDialogError(`La ponderación debe ser mayor que 0 y no superar ${remainingWeight} %.`)
       return
     }
     try {
-      const suffix = componentName.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-')
+      const suffix = componentName.trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-')
       await addComponent.mutateAsync({
         plan_id: selectedPlan.id,
         component_key: componentKey === 'custom' ? `custom-${suffix}` : componentKey,
@@ -123,51 +184,35 @@ export function AssessmentPlanManager() {
         weight: numericWeight,
         order_index: (components ?? []).length + 1,
       })
-      setWeight('')
       setMessage('Componente agregado.')
+      closeDialog()
     } catch {
-      setMessage('No se pudo agregar el componente.')
+      setDialogError('No se pudo agregar el componente.')
     }
   }
 
-  async function handleUpdatePlan(event: React.FormEvent<HTMLFormElement>) {
+  async function handleSaveComponent(event: React.FormEvent) {
     event.preventDefault()
-    if (!selectedPlan) return
-    const maximum = Number(editedScaleMax)
-    const passing = Number(editedPassingScore)
-    if (!Number.isFinite(maximum) || !Number.isFinite(passing) || maximum <= 0 || passing < 0 || passing > maximum) {
-      setMessage('Revisa la escala y la nota mínima de aprobación.')
+    if (!editingComponent) return
+    const nextWeight = Number(weight)
+    const otherWeight = totalWeight - editingComponent.weight
+    if (!componentName.trim() || !Number.isFinite(nextWeight) || nextWeight <= 0 || otherWeight + nextWeight > 100.001) {
+      setDialogError(`El peso debe ser mayor que 0 y la suma total no puede superar 100 %. Disponible: ${Math.max(0, 100 - otherWeight)} %.`)
       return
     }
     try {
-      await updatePlan.mutateAsync({ id: selectedPlan.id, scale_max: maximum, passing_score: passing, recovery_rule: editedRecoveryRule })
-      setIsEditingPlan(false)
-      setMessage('Criterios del plan actualizados.')
-    } catch {
-      setMessage('No se pudieron actualizar los criterios del plan.')
-    }
-  }
-
-  function startEditingComponent(component: { id: string; name: string; weight: number }) {
-    setEditingComponentId(component.id)
-    setEditingComponentName(component.name)
-    setEditingComponentWeight(String(component.weight))
-  }
-
-  async function saveComponent(component: { id: string; plan_id: string; weight: number }) {
-    const nextWeight = Number(editingComponentWeight)
-    const otherWeight = totalWeight - Number(component.weight)
-    if (!editingComponentName.trim() || !Number.isFinite(nextWeight) || nextWeight <= 0 || otherWeight + nextWeight > 100.001) {
-      setMessage(`El peso debe ser mayor que 0 y la suma total no puede superar 100 %. Disponible: ${Math.max(0, 100 - otherWeight)} %.`)
-      return
-    }
-    try {
-      await updateComponent.mutateAsync({ id: component.id, plan_id: component.plan_id, name: editingComponentName.trim(), weight: nextWeight })
-      setEditingComponentId('')
+      await updateComponent.mutateAsync({ id: editingComponent.id, plan_id: editingComponent.plan_id, name: componentName.trim(), weight: nextWeight })
       setMessage('Componente actualizado.')
+      closeDialog()
     } catch {
-      setMessage('No se pudo actualizar el componente.')
+      setDialogError('No se pudo actualizar el componente.')
     }
+  }
+
+  async function handleDeleteComponent(component: { id: string; name: string }) {
+    if (!selectedPlan) return
+    if (!(await confirm({ title: `¿Eliminar el componente "${component.name}"?` }))) return
+    deleteComponent.mutate({ id: component.id, planId: selectedPlan.id })
   }
 
   async function moveComponent(index: number, direction: -1 | 1) {
@@ -184,42 +229,178 @@ export function AssessmentPlanManager() {
     }
   }
 
+  const scaleFields = (
+    <>
+      <div className="grid grid-cols-2 gap-3">
+        <label className="block text-sm font-semibold">Escala máxima
+          <Input className="mt-1.5 h-12 font-normal" type="number" inputMode="decimal" min="1" step="0.01" value={scaleMax} onChange={(event: React.ChangeEvent<HTMLInputElement>) => setScaleMax(event.target.value)} placeholder="Ej.: 20" required />
+        </label>
+        <label className="block text-sm font-semibold">Nota mínima
+          <Input className="mt-1.5 h-12 font-normal" type="number" inputMode="decimal" min="0" step="0.01" value={passingScore} onChange={(event: React.ChangeEvent<HTMLInputElement>) => setPassingScore(event.target.value)} placeholder="Ej.: 11" required />
+        </label>
+      </div>
+      <label className="block text-sm font-semibold">Regla de recuperación
+        <select value={recoveryRule} onChange={(event) => setRecoveryRule(event.target.value as RecoveryRule)} className={selectClass}>
+          {(Object.keys(RECOVERY_LABELS) as RecoveryRule[]).map((value) => <option key={value} value={value}>{RECOVERY_LABELS[value]}</option>)}
+        </select>
+      </label>
+    </>
+  )
+
+  const dialogFooter = (submitLabel: string, pending: boolean, disabled = false) => (
+    <>
+      {dialogError && <p role="alert" className="text-sm text-destructive">{dialogError}</p>}
+      <div className="flex gap-2 pt-1">
+        <Button type="button" variant="outline" className="h-12" onClick={closeDialog}>Cancelar</Button>
+        <Button type="submit" className="h-12 flex-1" disabled={pending || disabled}>{submitLabel}</Button>
+      </div>
+    </>
+  )
+
   return (
-    <section className="space-y-5">
-      <div className="rounded-2xl border bg-card p-5 shadow-sm">
-        <div className="flex items-start gap-3"><div className="rounded-xl bg-primary/10 p-2 text-primary"><Settings2 className="size-5" /></div><div><h2 className="font-semibold">Plan de notas por manual</h2><p className="mt-1 text-sm text-muted-foreground">Configura la escala, aprobación, recuperación y componentes ponderados.</p></div></div>
-        <form onSubmit={handleCreatePlan} className="mt-5 grid gap-3 md:grid-cols-4 md:items-end">
-          <label className="space-y-1.5 text-sm font-medium">Manual<select value={moduleId} onChange={(event) => setModuleId(event.target.value)} className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm" required><option value="">Seleccionar manual...</option>{availableModules.map((module) => <option key={module.id} value={module.id}>{module.name}</option>)}</select></label>
-          <label className="space-y-1.5 text-sm font-medium">Escala máxima<input type="number" min="1" step="0.01" value={scaleMax} onChange={(event) => setScaleMax(event.target.value)} placeholder="Ejemplo: 20" className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm" required /></label>
-          <label className="space-y-1.5 text-sm font-medium">Nota mínima<input type="number" min="0" step="0.01" value={passingScore} onChange={(event) => setPassingScore(event.target.value)} placeholder="Ejemplo: 11" className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm" required /></label>
-          <Button type="submit" disabled={createPlan.isPending || availableModules.length === 0} className="gap-2"><Plus className="size-4" />Crear plan</Button>
-          <label className="space-y-1.5 text-sm font-medium md:col-span-4">Regla de recuperación<select value={recoveryRule} onChange={(event) => setRecoveryRule(event.target.value as typeof recoveryRule)} className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm">{Object.entries(RECOVERY_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
-        </form>
-        {message && <p role="status" className="mt-3 text-sm text-muted-foreground">{message}</p>}
-      </div>
+    <div className="space-y-4">
+      <Button type="button" onClick={openCreatePlan} disabled={availableModules.length === 0} className="h-12 w-full md:ml-auto md:flex md:h-11 md:w-auto md:px-5">
+        <Plus className="size-4" aria-hidden="true" /> Nuevo plan
+      </Button>
+      {availableModules.length === 0 && (plans ?? []).length > 0 && <p className="text-xs text-muted-foreground">Todos los manuales activos ya tienen un plan.</p>}
 
-      <div className="grid gap-5 lg:grid-cols-[0.75fr_1.25fr]">
-        <div className="rounded-2xl border bg-card p-4">
-          <h2 className="font-semibold">Planes configurados</h2>
-          {error && <p className="mt-3 text-sm text-destructive">No se pudieron cargar los planes.</p>}
-          {isLoading ? <div className="mt-3 h-20 animate-pulse rounded-xl bg-muted" /> : (plans ?? []).length === 0 ? <p className="mt-3 text-sm text-muted-foreground">Todavía no hay planes configurados.</p> : <div className="mt-3 space-y-2">{plans?.map((plan) => <button key={plan.id} type="button" onClick={() => setSelectedPlanId(plan.id)} className={`w-full rounded-xl border p-3 text-left ${selectedPlanId === plan.id ? 'border-primary bg-primary/5' : 'hover:bg-muted/40'}`}><p className="font-medium">{plan.formation_modules?.name}</p><p className="mt-1 text-xs text-muted-foreground">Escala {plan.scale_max} · aprueba con {plan.passing_score}</p></button>)}</div>}
-        </div>
+      {error && <p role="alert" className="text-sm text-destructive">No se pudieron cargar los planes.</p>}
+      {message && <p role="status" className="rounded-lg bg-secondary px-4 py-3 text-sm">{message}</p>}
 
-        <div className="rounded-2xl border bg-card p-5">
-          {!selectedPlan ? <div className="rounded-xl border border-dashed p-10 text-center text-sm text-muted-foreground">Crea o selecciona un plan para configurar sus componentes.</div> : <>
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between"><div><h2 className="font-semibold">{selectedPlan.formation_modules?.name}</h2><p className="mt-1 text-sm text-muted-foreground">Escala {selectedPlan.scale_max} · aprobación desde {selectedPlan.passing_score} · {RECOVERY_LABELS[selectedPlan.recovery_rule]}</p></div><div className="flex items-center gap-2"><Button type="button" variant="outline" size="sm" onClick={() => setIsEditingPlan((current) => !current)} className="gap-2"><Pencil className="size-3.5" />Editar plan</Button><span className={`rounded-full px-2.5 py-1 text-xs font-medium ${isPlanReady ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400' : 'bg-amber-500/10 text-amber-700 dark:text-amber-400'}`}>{isPlanReady ? 'Ponderación completa' : `${totalWeight} % configurado`}</span></div></div>
-            {isEditingPlan && <form onSubmit={handleUpdatePlan} className="mt-4 grid gap-3 rounded-xl border bg-muted/20 p-4 sm:grid-cols-3 sm:items-end"><label className="space-y-1.5 text-sm font-medium">Escala máxima<input type="number" min="1" step="0.01" value={editedScaleMax} onChange={(event) => setEditedScaleMax(event.target.value)} className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm" required /></label><label className="space-y-1.5 text-sm font-medium">Nota mínima de aprobación<input type="number" min="0" step="0.01" value={editedPassingScore} onChange={(event) => setEditedPassingScore(event.target.value)} className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm" required /></label><label className="space-y-1.5 text-sm font-medium">Recuperación<select value={editedRecoveryRule} onChange={(event) => setEditedRecoveryRule(event.target.value as typeof editedRecoveryRule)} className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm">{Object.entries(RECOVERY_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label><div className="sm:col-span-3 flex gap-2"><Button type="submit" disabled={updatePlan.isPending}>Guardar criterios</Button><Button type="button" variant="ghost" onClick={() => setIsEditingPlan(false)}>Cancelar</Button></div></form>}
-            <div className="mt-5 overflow-hidden rounded-xl border">{(components ?? []).length === 0 ? <p className="p-6 text-center text-sm text-muted-foreground">Agrega los componentes que se usarán durante este manual.</p> : components?.map((component, index) => <div key={component.id} className="border-b p-3 last:border-b-0">{editingComponentId === component.id ? <div className="grid gap-3 sm:grid-cols-[1fr_0.45fr_auto] sm:items-end"><label className="space-y-1 text-sm font-medium">Nombre<input value={editingComponentName} onChange={(event) => setEditingComponentName(event.target.value)} className="h-9 w-full rounded-lg border border-input bg-background px-2 text-sm" /></label><label className="space-y-1 text-sm font-medium">Peso %<input type="number" min="0.01" max={100} step="0.01" value={editingComponentWeight} onChange={(event) => setEditingComponentWeight(event.target.value)} className="h-9 w-full rounded-lg border border-input bg-background px-2 text-sm" /></label><div className="flex gap-1"><Button type="button" size="icon-sm" aria-label="Guardar componente" disabled={updateComponent.isPending} onClick={() => saveComponent(component)}><Check className="size-4" /></Button><Button type="button" size="icon-sm" variant="ghost" aria-label="Cancelar edición" onClick={() => setEditingComponentId('')}><X className="size-4" /></Button></div></div> : <div className="flex items-center justify-between gap-3"><div><p className="font-medium">{component.name}</p><p className="text-xs text-muted-foreground">Ponderación: {component.weight} %</p></div><div className="flex gap-1"><Button type="button" size="icon-sm" variant="ghost" aria-label={`Subir ${component.name}`} disabled={index === 0 || reorderComponents.isPending} onClick={() => moveComponent(index, -1)}><ChevronUp className="size-4" /></Button><Button type="button" size="icon-sm" variant="ghost" aria-label={`Bajar ${component.name}`} disabled={index === (components?.length ?? 0) - 1 || reorderComponents.isPending} onClick={() => moveComponent(index, 1)}><ChevronDown className="size-4" /></Button><Button type="button" size="icon-sm" variant="ghost" aria-label={`Editar ${component.name}`} onClick={() => startEditingComponent(component)}><Pencil className="size-4" /></Button><Button type="button" size="icon-sm" variant="ghost" aria-label={`Eliminar ${component.name}`} disabled={deleteComponent.isPending} onClick={() => deleteComponent.mutate({ id: component.id, planId: selectedPlan.id })}><Trash2 className="size-4 text-destructive" /></Button></div></div>}</div>)}</div>
-            <form onSubmit={handleAddComponent} className="mt-4 grid gap-3 sm:grid-cols-[1fr_1fr_0.55fr_auto] sm:items-end">
-              <label className="space-y-1.5 text-sm font-medium">Componente<select value={componentKey} onChange={(event) => updateComponentKey(event.target.value as typeof componentKey)} className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm">{COMPONENT_OPTIONS.map(([key, label]) => <option key={key} value={key} disabled={key !== 'custom' && usedComponentKeys.has(key)}>{label}{key !== 'custom' && usedComponentKeys.has(key) ? ' (agregado)' : ''}</option>)}</select></label>
-              <label className="space-y-1.5 text-sm font-medium">Nombre<input value={componentName} onChange={(event) => setComponentName(event.target.value)} className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm" required /></label>
-              <label className="space-y-1.5 text-sm font-medium">Peso %<input type="number" min="0.01" max={remainingWeight} step="0.01" value={weight} onChange={(event) => setWeight(event.target.value)} className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm" required /></label>
-              <Button type="submit" disabled={addComponent.isPending || remainingWeight === 0} className="gap-2"><Plus className="size-4" />Agregar</Button>
-            </form>
-            <p className="mt-3 text-xs text-muted-foreground">Faltan {remainingWeight} % por distribuir. Podrás crear evaluaciones y registrar el libro de notas cuando la ponderación llegue a 100 %.</p>
-          </>}
-        </div>
-      </div>
-    </section>
+      {isLoading ? (
+        <div className="h-40 animate-pulse rounded-2xl bg-muted" />
+      ) : !selectedPlan ? (
+        <p className="rounded-2xl border border-dashed p-8 text-center text-sm text-muted-foreground">Todavía no hay planes configurados. Crea el primero.</p>
+      ) : (
+        <>
+          <ChipPicker
+            label="Manual"
+            items={(plans ?? []).map((plan) => ({ id: plan.id, label: plan.formation_modules?.name ?? 'Manual' }))}
+            value={selectedPlan.id}
+            onChange={(id) => { setSelectedPlanId(id); setMessage('') }}
+          />
+
+          <section className="flex items-start justify-between gap-3 rounded-2xl border p-4">
+            <div className="min-w-0">
+              <h2 className="text-xl font-bold">{selectedPlan.formation_modules?.name}</h2>
+              <p className="mt-0.5 text-sm text-muted-foreground">Escala {selectedPlan.scale_max} · aprueba desde {selectedPlan.passing_score}</p>
+              <p className="text-sm text-muted-foreground">Recuperación: {RECOVERY_LABELS[selectedPlan.recovery_rule]}</p>
+            </div>
+            <Button type="button" variant="ghost" className="font-semibold text-primary" onClick={openEditPlan}>Editar</Button>
+          </section>
+
+          <section aria-label="Ponderación" className="rounded-2xl border p-4">
+            <div className="flex items-center justify-between gap-3">
+              <b>Ponderación</b>
+              <span className={isPlanReady
+                ? 'inline-flex items-center gap-1.5 rounded-full bg-accent px-2.5 py-1 text-xs font-semibold text-accent-foreground'
+                : 'inline-flex items-center gap-1.5 rounded-full bg-gold/15 px-2.5 py-1 text-xs font-semibold text-warning-foreground'}>
+                {isPlanReady ? <Check className="size-3" strokeWidth={3} aria-hidden="true" /> : <Clock className="size-3" strokeWidth={3} aria-hidden="true" />}
+                {isPlanReady ? 'Completa' : `Faltan ${remainingWeight} %`}
+              </span>
+            </div>
+            <div className="mt-2.5 h-2.5 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuenow={Math.round(totalWeight)} aria-valuemin={0} aria-valuemax={100}>
+              <div className="h-full bg-primary" style={{ width: `${Math.min(100, totalWeight)}%` }} />
+            </div>
+            <p className="mt-1.5 text-sm text-muted-foreground">{totalWeight} % de 100 % distribuido</p>
+            {!isPlanReady && <p className="mt-1 text-xs text-muted-foreground">El libro de notas se habilita cuando la ponderación llega a 100 %.</p>}
+          </section>
+
+          <section className="space-y-2">
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="text-base font-semibold">Componentes</h2>
+              <Button type="button" variant="ghost" className="font-semibold text-primary" onClick={openAddComponent} disabled={remainingWeight === 0}>
+                <Plus className="size-4" aria-hidden="true" /> Agregar
+              </Button>
+            </div>
+            {(components ?? []).length === 0 ? (
+              <p className="rounded-2xl border border-dashed p-8 text-center text-sm text-muted-foreground">Agrega los componentes que se usarán durante este manual.</p>
+            ) : (
+              <ul className="overflow-hidden rounded-2xl border">
+                {(components ?? []).map((component, index) => (
+                  <li key={component.id} className="flex min-h-16 items-center gap-0.5 border-b py-1.5 pl-3.5 pr-1 last:border-b-0">
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate font-semibold">{component.name}</p>
+                      <p className="text-sm text-muted-foreground">Ponderación {component.weight} %</p>
+                    </div>
+                    <Button type="button" variant="ghost" size="icon" aria-label={`Subir ${component.name}`} disabled={index === 0 || reorderComponents.isPending} onClick={() => void moveComponent(index, -1)}><ChevronUp /></Button>
+                    <Button type="button" variant="ghost" size="icon" aria-label={`Bajar ${component.name}`} disabled={index === (components?.length ?? 0) - 1 || reorderComponents.isPending} onClick={() => void moveComponent(index, 1)}><ChevronDown /></Button>
+                    <RowMenu
+                      label={`Más acciones de ${component.name}`}
+                      items={[
+                        { label: 'Editar componente', onSelect: () => openEditComponent(component) },
+                        { label: 'Eliminar componente', destructive: true, disabled: deleteComponent.isPending, onSelect: () => void handleDeleteComponent(component) },
+                      ]}
+                    />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </>
+      )}
+
+      <Dialog open={dialog !== null} onOpenChange={(open) => !open && closeDialog()}>
+        <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-md">
+          {dialog === 'create-plan' && (
+            <>
+              <DialogHeader><DialogTitle>Nuevo plan de notas</DialogTitle><DialogDescription>Un plan por manual: escala, aprobación y recuperación.</DialogDescription></DialogHeader>
+              <form onSubmit={handleCreatePlan} className="space-y-3">
+                <label className="block text-sm font-semibold">Manual
+                  <select value={moduleId} onChange={(event) => setModuleId(event.target.value)} className={selectClass} required>
+                    <option value="">Seleccionar manual…</option>
+                    {availableModules.map((module) => <option key={module.id} value={module.id}>{module.name}</option>)}
+                  </select>
+                </label>
+                {scaleFields}
+                {dialogFooter('Crear plan', createPlan.isPending)}
+              </form>
+            </>
+          )}
+          {dialog === 'edit-plan' && (
+            <>
+              <DialogHeader><DialogTitle>Editar criterios</DialogTitle><DialogDescription>{selectedPlan?.formation_modules?.name}</DialogDescription></DialogHeader>
+              <form onSubmit={handleUpdatePlan} className="space-y-3">
+                {scaleFields}
+                {dialogFooter('Guardar criterios', updatePlan.isPending)}
+              </form>
+            </>
+          )}
+          {dialog === 'add-component' && (
+            <>
+              <DialogHeader><DialogTitle>Agregar componente</DialogTitle><DialogDescription>Disponible: {remainingWeight} %</DialogDescription></DialogHeader>
+              <form onSubmit={handleAddComponent} className="space-y-3">
+                <label className="block text-sm font-semibold">Componente
+                  <select value={componentKey} onChange={(event) => updateComponentKey(event.target.value as typeof componentKey)} className={selectClass}>
+                    {COMPONENT_OPTIONS.map(([key, label]) => <option key={key} value={key} disabled={key !== 'custom' && usedComponentKeys.has(key)}>{label}{key !== 'custom' && usedComponentKeys.has(key) ? ' (agregado)' : ''}</option>)}
+                  </select>
+                </label>
+                <label className="block text-sm font-semibold">Nombre
+                  <Input className="mt-1.5 h-12 font-normal" value={componentName} onChange={(event: React.ChangeEvent<HTMLInputElement>) => setComponentName(event.target.value)} required />
+                </label>
+                <label className="block text-sm font-semibold">Peso %
+                  <Input className="mt-1.5 h-12 font-normal" type="number" inputMode="decimal" min="0.01" max={remainingWeight} step="0.01" value={weight} onChange={(event: React.ChangeEvent<HTMLInputElement>) => setWeight(event.target.value)} required />
+                </label>
+                {dialogFooter('Agregar', addComponent.isPending)}
+              </form>
+            </>
+          )}
+          {dialog === 'edit-component' && (
+            <>
+              <DialogHeader><DialogTitle>Editar componente</DialogTitle><DialogDescription>La suma de pesos no puede superar 100 %.</DialogDescription></DialogHeader>
+              <form onSubmit={handleSaveComponent} className="space-y-3">
+                <label className="block text-sm font-semibold">Nombre
+                  <Input className="mt-1.5 h-12 font-normal" value={componentName} onChange={(event: React.ChangeEvent<HTMLInputElement>) => setComponentName(event.target.value)} required />
+                </label>
+                <label className="block text-sm font-semibold">Peso %
+                  <Input className="mt-1.5 h-12 font-normal" type="number" inputMode="decimal" min="0.01" max={100} step="0.01" value={weight} onChange={(event: React.ChangeEvent<HTMLInputElement>) => setWeight(event.target.value)} required />
+                </label>
+                {dialogFooter('Guardar componente', updateComponent.isPending)}
+              </form>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
+    </div>
   )
 }

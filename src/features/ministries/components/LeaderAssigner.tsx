@@ -1,152 +1,121 @@
 import { useState } from 'react'
-import { X, UserPlus, Search } from 'lucide-react'
+import { Search, UserPlus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { useAssignLeader, useRemoveLeader } from '../hooks/useMinistries'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
 import { usePeople } from '@/features/people/hooks/usePeople'
-import { cn } from '@/lib/utils'
+import { useAssignLeader, useRemoveLeader } from '../hooks/useMinistries'
 import type { MinistryWithLeaders } from '../types'
 
 type Props = {
   ministry: MinistryWithLeaders
 }
 
+function normalize(value: string) {
+  return value.normalize('NFD').replace(/[̀-ͯ]/g, '').toLocaleLowerCase('es').trim()
+}
+
 export function LeaderAssigner({ ministry }: Props) {
   const { data: allPeople } = usePeople()
   const assignLeader = useAssignLeader()
   const removeLeader = useRemoveLeader()
-  const [modalOpen, setModalOpen] = useState(false)
+  const [open, setOpen] = useState(false)
   const [search, setSearch] = useState('')
 
-  const assignedIds = new Set(ministry.leaders.map((l) => l.person_id))
+  const assignedIds = new Set(ministry.leaders.map((leader) => leader.person_id))
 
-  // Solo Miembros activos no asignados aún
+  // Solo miembros activos que aún no lideran este ministerio.
   const available = (allPeople ?? []).filter(
-    (p) => p.is_active && p.person_type === 'member' && !assignedIds.has(p.id)
+    (person) => person.is_active && person.person_type === 'member' && !assignedIds.has(person.id),
   )
+  const filtered = available.filter((person) =>
+    normalize(`${person.first_name ?? ''} ${person.last_name ?? ''}`).includes(normalize(search)))
 
-  const filtered = available.filter((p) => {
-    const q = search.toLowerCase()
-    return (
-      p.first_name?.toLowerCase().includes(q) ||
-      p.last_name?.toLowerCase().includes(q)
-    )
-  })
+  function handleOpenChange(next: boolean) {
+    setOpen(next)
+    if (!next) setSearch('')
+  }
 
   async function handleAssign(personId: string) {
     await assignLeader.mutateAsync({ ministryId: ministry.id, personId })
-    setModalOpen(false)
-    setSearch('')
-  }
-
-  async function handleRemove(leaderMinistryId: string) {
-    await removeLeader.mutateAsync(leaderMinistryId)
+    handleOpenChange(false)
   }
 
   return (
-    <div className="space-y-3">
-      {/* Chips de líderes actuales */}
+    <div className="space-y-2.5">
       {ministry.leaders.length === 0 ? (
-        <p className="text-sm text-muted-foreground italic">Sin líderes asignados</p>
+        <p className="text-sm text-muted-foreground">Sin líderes asignados.</p>
       ) : (
-        <div className="flex flex-wrap gap-2">
+        <ul className="space-y-2">
           {ministry.leaders.map((leader) => {
             const name = [leader.last_name, leader.first_name].filter(Boolean).join(', ') || 'Sin nombre'
             return (
-              <div
-                key={leader.id}
-                className="flex items-center gap-1.5 bg-primary/10 text-primary text-sm px-2.5 py-1 rounded-full"
-              >
-                <span>{name}</span>
-                <button
-                  onClick={() => handleRemove(leader.id)}
+              <li key={leader.id} className="flex min-h-12 items-center justify-between gap-3 rounded-xl border bg-background px-3">
+                <span className="min-w-0 truncate font-medium">{name}</span>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="font-semibold text-primary"
+                  onClick={() => removeLeader.mutate(leader.id)}
                   disabled={removeLeader.isPending}
-                  className="hover:text-destructive transition-colors ml-0.5"
+                  aria-label={`Quitar a ${name} como líder`}
                 >
-                  <X className="h-3 w-3" />
-                </button>
-              </div>
+                  Quitar
+                </Button>
+              </li>
             )
           })}
-        </div>
+        </ul>
       )}
 
-      {/* Botón abrir modal */}
       <Button
+        type="button"
         variant="outline"
-        size="sm"
-        onClick={() => setModalOpen(true)}
+        onClick={() => setOpen(true)}
         disabled={available.length === 0}
-        className="gap-2 w-full"
+        className="h-12 w-full border-primary font-semibold text-primary md:h-11"
       >
-        <UserPlus className="h-4 w-4" />
+        <UserPlus className="size-4" aria-hidden="true" />
         {available.length === 0 ? 'No hay miembros disponibles' : 'Asignar líder'}
       </Button>
 
-      {/* Modal de selección */}
-      {modalOpen && (
-        <>
-          {/* Overlay */}
-          <div
-            className="fixed inset-0 z-30 bg-black/50"
-            onClick={() => { setModalOpen(false); setSearch('') }}
-          />
-
-          {/* Panel */}
-          <div className="fixed bottom-0 left-0 right-0 z-40 bg-card rounded-t-2xl shadow-2xl max-h-[70vh] flex flex-col md:top-1/2 md:bottom-auto md:left-1/2 md:-translate-x-1/2 md:-translate-y-1/2 md:w-96 md:rounded-xl">
-            {/* Header */}
-            <div className="flex items-center justify-between px-4 pt-4 pb-3 border-b border-border shrink-0">
-              <p className="font-semibold text-sm">Asignar líder — {ministry.name}</p>
-              <button
-                onClick={() => { setModalOpen(false); setSearch('') }}
-                className="text-muted-foreground hover:text-foreground p-1"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            {/* Buscador */}
-            <div className="px-4 py-3 shrink-0">
-              <div className="flex items-center gap-2 rounded-md border border-input bg-background px-3 py-2">
-                <Search className="h-4 w-4 text-muted-foreground shrink-0" />
-                <input
-                  autoFocus
-                  type="text"
-                  placeholder="Buscar miembro..."
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  className="flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
-                />
-              </div>
-            </div>
-
-            {/* Lista */}
-            <div className="overflow-y-auto flex-1 px-2 pb-4">
-              {filtered.length === 0 ? (
-                <p className="text-sm text-muted-foreground text-center py-6">
-                  {search ? 'Sin resultados' : 'No hay miembros disponibles'}
-                </p>
-              ) : (
-                filtered.map((p) => (
-                  <button
-                    key={p.id}
-                    type="button"
-                    onClick={() => handleAssign(p.id)}
-                    disabled={assignLeader.isPending}
-                    className={cn(
-                      'w-full text-left px-3 py-3 rounded-lg text-sm transition-colors mb-1',
-                      'hover:bg-accent hover:text-accent-foreground',
-                      'disabled:opacity-50'
-                    )}
-                  >
-                    <span className="font-medium">{p.last_name}, {p.first_name}</span>
-                    {p.phone && <span className="block text-xs text-muted-foreground">{p.phone}</span>}
-                  </button>
-                ))
-              )}
-            </div>
+      <Dialog open={open} onOpenChange={handleOpenChange}>
+        <DialogContent className="flex h-[min(80dvh,620px)] flex-col gap-0 overflow-hidden p-0 sm:max-w-md">
+          <DialogHeader className="space-y-1 border-b p-4">
+            <DialogTitle className="text-lg">Asignar líder</DialogTitle>
+            <DialogDescription>{ministry.name}</DialogDescription>
+          </DialogHeader>
+          <div className="relative p-3">
+            <Search className="pointer-events-none absolute left-6 top-1/2 size-4.5 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+            <Input
+              value={search}
+              onChange={(event: React.ChangeEvent<HTMLInputElement>) => setSearch(event.target.value)}
+              placeholder="Buscar miembro…"
+              aria-label="Buscar miembro"
+              autoComplete="off"
+              spellCheck={false}
+              className="h-12 pl-10"
+            />
           </div>
-        </>
-      )}
+          <ul className="min-h-0 flex-1 overflow-y-auto border-t">
+            {filtered.length === 0 ? (
+              <li className="p-8 text-center text-sm text-muted-foreground">{search ? 'Sin resultados' : 'No hay miembros disponibles'}</li>
+            ) : filtered.map((person) => (
+              <li key={person.id} className="border-b last:border-b-0">
+                <button
+                  type="button"
+                  onClick={() => void handleAssign(person.id)}
+                  disabled={assignLeader.isPending}
+                  className="flex min-h-14 w-full flex-col justify-center px-4 text-left hover:bg-muted/40 disabled:opacity-50"
+                >
+                  <span className="font-semibold">{person.last_name}, {person.first_name}</span>
+                  {person.phone && <span className="text-xs text-muted-foreground">{person.phone}</span>}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

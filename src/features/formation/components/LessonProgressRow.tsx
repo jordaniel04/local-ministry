@@ -54,11 +54,13 @@ export function LessonProgressRow({ lesson, personId, index }: Props) {
         <button
           onClick={toggleCompleted}
           disabled={save.isPending}
-          className="mt-0.5 shrink-0 text-muted-foreground hover:text-primary transition-colors"
+          aria-label={completed ? `Marcar lección ${index + 1} como pendiente` : `Marcar lección ${index + 1} como completada`}
+          aria-pressed={completed}
+          className="-my-1 -ml-2 flex size-11 shrink-0 items-center justify-center text-muted-foreground transition-colors hover:text-primary"
         >
           {completed
-            ? <CheckCircle className="h-4 w-4 text-green-600" />
-            : <Circle className="h-4 w-4" />
+            ? <CheckCircle className="size-6 text-primary" aria-hidden="true" />
+            : <Circle className="size-6" aria-hidden="true" />
           }
         </button>
 
@@ -70,7 +72,7 @@ export function LessonProgressRow({ lesson, personId, index }: Props) {
               {lesson.title}
             </span>
             {lesson.progress?.score != null && (
-              <span className="text-xs font-medium bg-blue-100 text-blue-800 px-1.5 py-0.5 rounded-full">
+              <span className="rounded-full bg-accent px-2 py-0.5 text-xs font-semibold text-accent-foreground">
                 {lesson.progress.score.toFixed(1)}
               </span>
             )}
@@ -84,7 +86,7 @@ export function LessonProgressRow({ lesson, personId, index }: Props) {
 
           {/* Panel de nota */}
           {editing && (
-            <div className="mt-2 space-y-2 pl-7">
+            <div className="mt-2 space-y-2 pl-1">
               <div className="flex items-center gap-2">
                 <Input
                   type="number"
@@ -94,7 +96,7 @@ export function LessonProgressRow({ lesson, personId, index }: Props) {
                   value={score}
                   onChange={(e) => setScore(e.target.value)}
                   placeholder="Nota (0-100)"
-                  className="w-32 h-8 text-sm"
+                  aria-label="Nota de la lección, de 0 a 100" className="h-11 w-36 text-base md:h-9 md:text-sm"
                 />
               </div>
               <Textarea
@@ -104,7 +106,7 @@ export function LessonProgressRow({ lesson, personId, index }: Props) {
                 rows={2}
                 className="text-sm"
               />
-              <Button size="sm" onClick={handleSaveScore} disabled={save.isPending}>
+              <Button onClick={handleSaveScore} disabled={save.isPending}>
                 Guardar
               </Button>
             </div>

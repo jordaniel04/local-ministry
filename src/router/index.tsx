@@ -1,4 +1,4 @@
-import { createBrowserRouter, Navigate } from 'react-router-dom'
+import { createBrowserRouter, Navigate, useSearchParams } from 'react-router-dom'
 import { AppLayout } from '@/components/AppLayout'
 import { ProtectedRoute } from '@/components/ProtectedRoute'
 import { LoginPage } from '@/pages/LoginPage'
@@ -7,9 +7,8 @@ import { PeoplePage } from '@/pages/PeoplePage'
 import { PersonDetailPage } from '@/pages/PersonDetailPage'
 import { MinistriesPage } from '@/pages/MinistriesPage'
 import { TasksPage } from '@/pages/TasksPage'
-import { NotesPage } from '@/pages/NotesPage'
+import { SectionTabs, type SectionTab } from '@/components/SectionTabs'
 import { LeaderTrackingPage } from '@/pages/LeaderTrackingPage'
-import { AttendancePage } from '@/pages/AttendancePage'
 import { FormationPage } from '@/pages/FormationPage'
 import { SettingsPage } from '@/pages/SettingsPage'
 import { StudyCyclesPage } from '@/pages/StudyCyclesPage'
@@ -18,7 +17,20 @@ import { ReportsPage } from '@/pages/ReportsPage'
 import { AssessmentPlanPage } from '@/pages/AssessmentPlanPage'
 import { AccessSettingsPage } from '@/pages/AccessSettingsPage'
 
-export const router = createBrowserRouter([
+const MINISTRY_TABS: SectionTab[] = [
+  { to: '/ministries', label: 'Ministerios' },
+  { to: '/tasks', label: 'Tareas' },
+  { to: '/leader-tracking', label: 'Seguimiento 1:1' },
+]
+
+// La asistencia ahora vive dentro de Formación; se conservan los enlaces antiguos.
+function AttendanceRedirect() {
+  const [params] = useSearchParams()
+  const person = params.get('person')
+  return <Navigate to={`/formation?section=attendance${person ? `&person=${person}` : ''}`} replace />
+}
+
+export const router =createBrowserRouter([
   {
     path: '/login',
     element: <LoginPage />,
@@ -35,7 +47,15 @@ export const router = createBrowserRouter([
       { path: 'dashboard', element: <DashboardPage /> },
       { path: 'people', element: <PeoplePage /> },
       { path: 'people/:id', element: <PersonDetailPage /> },
-      { path: 'ministries', element: <MinistriesPage /> },
+      {
+        element: <SectionTabs label="Ministerios" tabs={MINISTRY_TABS} />,
+        children: [
+          { path: 'ministries', element: <MinistriesPage /> },
+          { path: 'tasks', element: <TasksPage /> },
+          { path: 'leader-tracking', element: <LeaderTrackingPage /> },
+        ],
+      },
+      { path: 'attendance', element: <AttendanceRedirect /> },
       { path: 'formation', element: <FormationPage /> },
       { path: 'reports', element: <ReportsPage /> },
       { path: 'settings', element: <ProtectedRoute roles={['admin']}><SettingsPage /></ProtectedRoute> },
@@ -44,10 +64,7 @@ export const router = createBrowserRouter([
       { path: 'settings/assessment-plan', element: <ProtectedRoute roles={['admin']}><AssessmentPlanPage /></ProtectedRoute> },
       { path: 'settings/access', element: <ProtectedRoute roles={['admin']}><AccessSettingsPage /></ProtectedRoute> },
       { path: 'settings/curriculum', element: <Navigate to="/settings/formation-routes" replace /> },
-      { path: 'attendance', element: <AttendancePage /> },
-      { path: 'tasks', element: <TasksPage /> },
-      { path: 'notes', element: <NotesPage /> },
-      { path: 'leader-tracking', element: <LeaderTrackingPage /> },
+      { path: 'notes', element: <Navigate to="/formation?section=exposition-notes" replace /> },
     ],
   },
   {

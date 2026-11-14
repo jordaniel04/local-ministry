@@ -26,7 +26,22 @@ export const TASK_TYPE_LABELS: Record<TaskType, string> = {
 }
 
 export const TASK_STATUS_COLORS: Record<TaskStatus, string> = {
-  pending: 'bg-yellow-100 text-yellow-800',
-  in_progress: 'bg-blue-100 text-blue-800',
-  done: 'bg-green-100 text-green-800',
+  pending: 'bg-gold/15 text-warning-foreground',
+  in_progress: 'bg-accent text-accent-foreground',
+  done: 'bg-accent text-accent-foreground',
+}
+
+// Fecha local de hoy como YYYY-MM-DD, para comparar con `due_date` sin desfases de zona horaria.
+function todayKey() {
+  const now = new Date()
+  const pad = (value: number) => String(value).padStart(2, '0')
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
+}
+
+export function isTaskOverdue(task: Pick<Task, 'due_date' | 'status'>) {
+  return Boolean(task.due_date) && task.status !== 'done' && (task.due_date as string) < todayKey()
+}
+
+export function formatTaskDate(dueDate: string) {
+  return new Date(`${dueDate}T12:00:00`).toLocaleDateString('es-CO', { day: 'numeric', month: 'short', year: 'numeric' })
 }

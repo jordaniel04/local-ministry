@@ -8,7 +8,7 @@ function Metric({ label, value, note, warning }: { label: string; value: string;
     <dt className="text-sm font-medium">{label}</dt>
     <dd className="mt-2 text-2xl font-semibold">{value}</dd>
     {note && <p className="mt-1 text-xs leading-5 text-muted-foreground">{note}</p>}
-    {warning && <p role="status" className="mt-2 rounded-lg bg-amber-500/10 px-2 py-1.5 text-xs text-amber-800 dark:text-amber-300">{warning}</p>}
+    {warning && <p role="status" className="mt-2 rounded-lg bg-gold/15 px-2 py-1.5 text-xs text-warning-foreground">{warning}</p>}
   </div>
 }
 

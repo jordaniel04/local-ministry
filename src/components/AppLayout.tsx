@@ -1,22 +1,25 @@
-import { Outlet, NavLink, useNavigate } from 'react-router-dom'
-import { BookOpen, CalendarCheck, BarChart3, LayoutDashboard, LogOut, Sun, Moon, Settings2 } from 'lucide-react'
+import { Outlet, NavLink, useLocation, useNavigate } from 'react-router-dom'
+import { BookOpen, BarChart3, Church, LayoutDashboard, LogOut, Sun, Moon, Settings2, Users } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { signOut } from '@/features/auth/hooks/useAuth'
 import { useThemeStore } from '@/store/themeStore'
 import { usePermissions } from '@/features/auth/permissions'
 
 const navItems = [
-  { to: '/dashboard', icon: LayoutDashboard, label: 'Inicio' },
-  { to: '/attendance', icon: CalendarCheck, label: 'Asistencia' },
-  { to: '/formation', icon: BookOpen, label: 'Formación' },
-  { to: '/reports', icon: BarChart3, label: 'Reportes' },
-  { to: '/settings', icon: Settings2, label: 'Configuración' },
+  { to: '/dashboard', match: ['/dashboard'], icon: LayoutDashboard, label: 'Inicio' },
+  { to: '/people', match: ['/people'], icon: Users, label: 'Personas' },
+  { to: '/formation', match: ['/formation'], icon: BookOpen, label: 'Formación' },
+  { to: '/ministries', match: ['/ministries', '/tasks', '/leader-tracking'], icon: Church, label: 'Ministerios' },
+  { to: '/reports', match: ['/reports'], icon: BarChart3, label: 'Reportes' },
+  { to: '/settings', match: ['/settings'], icon: Settings2, label: 'Administración' },
 ]
 
 export function AppLayout() {
   const navigate = useNavigate()
   const { isDark, toggle } = useThemeStore()
   const { role } = usePermissions()
+  const { pathname } = useLocation()
+  const isActiveItem = (match: string[]) => match.some((path) => pathname === path || pathname.startsWith(`${path}/`))
   const visibleNavItems = navItems.filter((item) => item.to !== '/settings' || role === 'admin')
 
   async function handleSignOut() {
@@ -34,15 +37,19 @@ export function AppLayout() {
         </div>
 
         <nav className="flex-1 py-4 space-y-1 px-2">
-          {visibleNavItems.map(({ to, icon: Icon, label }) => (
+          {visibleNavItems.map(({ to, match, icon: Icon, label }) => (
             <NavLink
               key={to}
               to={to}
-              className={({ isActive }) =>
+              onClick={(event) => {
+                event.preventDefault()
+                navigate(to)
+              }}
+              className={() =>
                 cn(
-                  'flex items-center gap-3 px-2 py-2 rounded-md text-sm transition-colors',
+                  'flex items-center gap-3 px-2 py-2 rounded-md border-l-[3px] border-transparent text-sm transition-colors',
                   'text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground',
-                  isActive && 'bg-sidebar-accent text-sidebar-accent-foreground font-medium'
+                  isActiveItem(match) && 'border-gold bg-sidebar-accent text-sidebar-accent-foreground font-medium'
                 )
               }
             >
@@ -105,14 +112,18 @@ export function AppLayout() {
       {/* ── Bottom navigation — solo visible en móvil ── */}
       <nav className="md:hidden fixed bottom-0 left-0 right-0 bg-sidebar border-t border-sidebar-border z-20">
         <div className="flex items-center justify-around px-2 h-16">
-          {visibleNavItems.map(({ to, icon: Icon, label }) => (
+          {visibleNavItems.map(({ to, match, icon: Icon, label }) => (
             <NavLink
               key={to}
               to={to}
-              className={({ isActive }) =>
+              onClick={(event) => {
+                event.preventDefault()
+                navigate(to)
+              }}
+              className={() =>
                 cn(
-                  'flex flex-col items-center gap-0.5 px-3 py-1 rounded-lg flex-1 transition-colors',
-                  isActive
+                  'flex flex-col items-center gap-0.5 px-1 py-1 rounded-lg flex-1 min-w-0 transition-colors',
+                  isActiveItem(match)
                     ? 'text-primary'
                     : 'text-muted-foreground'
                 )
