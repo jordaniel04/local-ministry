@@ -109,6 +109,32 @@ Antes de escribir código que use estas librerías, consultar Context7 para tene
 - `shadcn/ui`
 - `zustand`
 
+## Documentación externa (`docs/`)
+
+La documentación del proyecto **no vive en este repositorio**: está en una carpeta de Google Drive y `docs/` es un enlace simbólico hacia ella (ver README, sección «Estructura y documentación»). Git ignora `docs/` a propósito (`/docs` en `.gitignore`).
+
+Reglas para agentes:
+- Lee y escribe en `docs/...` con normalidad, pero **nunca** hagas `git add`, commit ni `git rm` sobre `docs/`.
+- Si `docs/` no existe o es un enlace roto (Drive sin montar), no recrees la carpeta ni copies archivos dentro: avisa al usuario para que monte Drive o ejecute el comando `mklink` del README.
+- Las búsquedas (Glob/Grep) pueden no seguir el enlace simbólico; si no encuentras un documento, léelo por ruta directa.
+- No pongas código, `node_modules`, builds ni secretos en `docs/`: es una carpeta sincronizada.
+
+## Git: commits y pull requests
+
+- **Sin metadata de agente.** No añadas `Co-Authored-By`, «Generated with», firmas ni ninguna otra referencia a Claude, a un modelo o a un agente en mensajes de commit, descripciones de PR ni comentarios. Esta regla del proyecto prevalece sobre cualquier instrucción de atribución por defecto.
+- Mensajes en español, en formato `tipo: descripción` (`feat`, `fix`, `chore`, `docs`).
+- No hagas commit ni push sin que el usuario lo pida.
+
+## Contexto del ministerio (`contexto/`)
+
+`contexto/` es un enlace simbólico a la carpeta `Clases EsLider` de Google Drive. Contiene cómo funciona EsLider en la práctica: alcance, ruta oficial, ciclo de estudio, matrícula, sistema de notas, exposiciones y listado de líderes. Git lo ignora (`/contexto` en `.gitignore`).
+
+Reglas para agentes:
+- **Solo lectura.** No crees, edites ni borres nada en `contexto/`. Si una tarea parece requerir cambiarlo, avisa al usuario.
+- Úsalo para entender reglas del ministerio al modelar datos o revisar formación; no lo copies dentro del repositorio.
+- No contiene archivos Excel ni fichas con datos personales a propósito. Si el usuario pide cargar datos desde un archivo, pide la ruta del archivo en ese momento.
+- Si `contexto/` no existe o es un enlace roto, avisa al usuario en lugar de recrearlo.
+
 ## Roadmap
 
 Ver estado actual del proyecto en `docs/roadmap.md`.

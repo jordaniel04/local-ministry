@@ -28,6 +28,12 @@ dist-ssr
 *.sln
 *.sw?
 
+# Documentación externa: enlace simbólico a la carpeta de Google Drive (ver README).
+# Sin barra final: Git trata un enlace simbólico como archivo, y "docs/" solo coincide con directorios.
+/docs
+# Material del ministerio: enlace de solo lectura a la carpeta Clases EsLider en Drive.
+/contexto
+
 # Local assistant skills
 /.agents/
 /.claude/
