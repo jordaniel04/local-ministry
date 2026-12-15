@@ -83,6 +83,28 @@ export type Database = {
         }
         Relationships: []
       }
+      formation_module_attendance_grades: {
+        Row: {
+          study_cycle_id: string
+          module_id: string
+          starts_on: string
+          ends_on: string
+          sessions: Json
+          result: Json
+          revision: string
+        }
+        Insert: {
+          study_cycle_id: string
+          module_id: string
+          starts_on: string
+          ends_on: string
+          sessions: Json
+          result: Json
+          revision?: string
+        }
+        Update: Partial<Database["public"]["Tables"]["formation_module_attendance_grades"]["Insert"]>
+        Relationships: []
+      }
       exposition_notes: {
         Row: {
           content: string | null
@@ -498,7 +520,23 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      preview_module_attendance_grade: {
+        Args: {
+          p_study_cycle_id: string
+          p_module_id: string
+          p_starts_on: string
+          p_ends_on: string
+          p_sessions: Json
+        }
+        Returns: Json
+      }
+      save_module_attendance_grade: {
+        Args: Database["public"]["Functions"]["preview_module_attendance_grade"]["Args"] & {
+          p_preview: Json
+          p_revision?: string
+        }
+        Returns: Json
+      }
     }
     Enums: {
       [_ in never]: never
