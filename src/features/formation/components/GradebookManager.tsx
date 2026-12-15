@@ -5,13 +5,15 @@ import { cn } from '@/lib/utils'
 import { useEvaluateModuleEnrollment, useModuleEnrollments } from '../hooks/useEnrollment'
 import { useActiveStudyCycle, useStudyCycleModules } from '../hooks/useStudyCycles'
 import { type AssessmentItem, useAssessmentComponents, useAssessmentItems, useAssessmentPlans, useAssessmentScoresForItems, useUpsertAssessmentScore } from '../hooks/useAssessment'
+import { useModuleAttendanceGrade } from '../hooks/useModuleAttendanceGrade'
 import { GradeResultBadge } from './GradeResultBadge'
+import { ModuleAttendanceGrade } from './ModuleAttendanceGrade'
 
 const MANAGED_COMPONENTS = new Set(['attendance', 'exposition_group'])
 
 export function GradebookManager() {
   const { data: plans = [] } = useAssessmentPlans()
-  const { data: attempts = [] } = useModuleEnrollments()
+  const { data: attempts } = useModuleEnrollments()
   const { data: activeCycle } = useActiveStudyCycle()
   const { data: cycleModules = [] } = useStudyCycleModules(activeCycle?.id ?? null)
   const cycleModuleIds = new Set(cycleModules.map((entry: { module_id: string }) => entry.module_id))
@@ -26,18 +28,31 @@ export function GradebookManager() {
   const activePlanId = currentPlans.some((plan) => plan.id === planId) ? planId : (currentPlans[0]?.id ?? '')
   const selectedPlan = currentPlans.find((plan) => plan.id === activePlanId) ?? null
   const { data: components = [] } = useAssessmentComponents(activePlanId)
-  const { data: items = [] } = useAssessmentItems(components.map((component) => component.id))
-  const { data: savedScores = [] } = useAssessmentScoresForItems(items.map((item) => item.id))
-  const participants = useMemo(() => attempts.filter((attempt) => attempt.study_cycle_id === activeCycle?.id && attempt.module_id === selectedPlan?.module_id && attempt.status === 'in_progress'), [attempts, activeCycle?.id, selectedPlan?.module_id])
-  const groups = useMemo(() => components.map((component) => ({ component, items: items.filter((item) => item.component_id === component.id) })).filter((group) => group.items.length), [components, items])
-  const managedItems = useMemo(() => new Set(groups.filter((group) => MANAGED_COMPONENTS.has(group.component.component_key)).flatMap((group) => group.items.map((item) => item.id))), [groups])
+  const attendanceComponent = components.find((component) => component.component_key === 'attendance' && component.is_active)
+  const { data: attendance } = useModuleAttendanceGrade(activeCycle?.id ?? '', attendanceComponent && selectedPlan?.is_active ? selectedPlan.module_id : '')
+  const { data: items = [] } = useAssessmentItems(components.filter((component) => component.component_key !== 'attendance').map((component) => component.id))
+  const { data: savedScores } = useAssessmentScoresForItems(items.map((item) => item.id))
+  const participants = useMemo(() => (attempts ?? []).filter((attempt) => attempt.study_cycle_id === activeCycle?.id && attempt.module_id === selectedPlan?.module_id && attempt.status === 'in_progress'), [attempts, activeCycle?.id, selectedPlan?.module_id])
+  const groups = components.map((component) => ({
+    component,
+    items: component === attendanceComponent ? [{
+      id: component.id, component_id: component.id, title: component.name,
+      max_score: Number(selectedPlan?.scale_max ?? 0), assessed_at: null, notes: null, is_active: true,
+    }] : items.filter((item) => item.component_id === component.id),
+  })).filter((group) => group.items.length)
+  const attendanceRatios = useMemo(() => new Map(
+    (attendance?.result.rows ?? []).filter((row) => row.grade !== null).map((row) => [
+      row.enrollment_id, row.credited / (attendance?.result.session_count ?? 1),
+    ]),
+  ), [attendance])
+  const managedItems = new Set(groups.filter((group) => MANAGED_COMPONENTS.has(group.component.component_key)).flatMap((group) => group.items.map((item) => item.id)))
 
   useEffect(() => { setScores({}) }, [activePlanId])
   useEffect(() => { setPlanId('') }, [activeCycle?.id])
   useEffect(() => {
     const next: Record<string, string> = {}
     const participantIds = new Set(participants.map((attempt) => attempt.id))
-    for (const score of savedScores) if (participantIds.has(score.module_enrollment_id)) next[`${score.item_id}:${score.module_enrollment_id}`] = Number(score.score).toFixed(1)
+    for (const score of savedScores ?? []) if (participantIds.has(score.module_enrollment_id)) next[`${score.item_id}:${score.module_enrollment_id}`] = Number(score.score).toFixed(1)
     setScores(next)
   }, [savedScores, participants])
 
@@ -45,7 +60,15 @@ export function GradebookManager() {
     let weight = 0
     let progress = 0
     for (const component of components) {
+      if (component.component_key === 'attendance') {
+        const ratio = attendanceRatios.get(attempt.id)
+        if (!component.is_active || ratio === undefined) continue
+        weight += Number(component.weight)
+        progress += ratio * Number(component.weight)
+        continue
+      }
       const componentItems = items.filter((item) => item.component_id === component.id)
+      if (componentItems.length === 0) continue
       const values = componentItems.map((item) => scores[`${item.id}:${attempt.id}`]).filter((value): value is string => value !== undefined && value.trim() !== '')
       if (values.length !== componentItems.length) continue
       const average = componentItems.reduce((sum, item) => sum + Number(scores[`${item.id}:${attempt.id}`]) / Number(item.max_score), 0) / componentItems.length
@@ -53,7 +76,7 @@ export function GradebookManager() {
       progress += average * Number(component.weight)
     }
     return { attemptId: attempt.id, finalGrade: weight >= 99.999 ? Number(((progress / 100) * Number(selectedPlan?.scale_max ?? 0)).toFixed(2)) : null }
-  }), [participants, components, items, scores, selectedPlan?.scale_max])
+  }), [participants, components, items, scores, selectedPlan?.scale_max, attendanceRatios])
 
   const withFinal = results.filter((result) => result.finalGrade !== null).length
   const progressPct = participants.length ? Math.round((withFinal / participants.length) * 100) : 0
@@ -87,6 +110,11 @@ export function GradebookManager() {
   const passing = Number(selectedPlan?.passing_score ?? 0)
   const scaleMax = Number(selectedPlan?.scale_max ?? 0)
   const nameOf = (attempt: (typeof participants)[number]) => `${attempt.formation_enrollments?.people?.last_name ?? ''}, ${attempt.formation_enrollments?.people?.first_name ?? ''}`
+  function displayScore(itemId: string, attemptId: string) {
+    if (itemId !== attendanceComponent?.id) return scores[`${itemId}:${attemptId}`] ?? ''
+    const ratio = attendanceRatios.get(attemptId)
+    return ratio === undefined ? '' : String(Number((ratio * scaleMax).toFixed(2)))
+  }
   const inputClass = 'h-12 w-full rounded-[10px] border border-input bg-background px-3 text-base font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:h-11 md:w-20 md:px-2 md:text-center md:text-sm'
 
   if (currentPlans.length === 0) {
@@ -124,6 +152,11 @@ export function GradebookManager() {
 
       {message && <p role="status" className="rounded-lg border bg-muted/40 px-4 py-3 text-sm">{message}</p>}
 
+      {activeCycle && selectedPlan?.is_active && attendanceComponent && (
+        <ModuleAttendanceGrade key={`${activeCycle.id}:${selectedPlan.module_id}`} cycleId={activeCycle.id} moduleId={selectedPlan.module_id}
+          participants={new Map(participants.map((attempt) => [attempt.id, nameOf(attempt)]))} />
+      )}
+
       {participants.length === 0 ? (
         <p className="rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground">No hay participantes inscritos actualmente en este manual.</p>
       ) : (
@@ -149,7 +182,7 @@ export function GradebookManager() {
                             {managed ? <>{group.component.name} · automática</> : <>{item.title} / {item.max_score}</>}
                           </label>
                           <div className="relative">
-                            <input id={inputId} type="number" inputMode="decimal" min="0" max={item.max_score} step="0.1" disabled={managed} value={scores[`${item.id}:${attempt.id}`] ?? ''} onChange={(event) => setScore(item.id, attempt.id, event.target.value)} placeholder="—" className={cn(inputClass, managed && 'cursor-not-allowed border-transparent bg-secondary pl-8 text-secondary-foreground')} />
+                            <input id={inputId} type="number" inputMode="decimal" min="0" max={item.max_score} step="0.1" disabled={managed} value={displayScore(item.id, attempt.id)} onChange={(event) => setScore(item.id, attempt.id, event.target.value)} placeholder={item.id === attendanceComponent?.id ? 'Pendiente' : '—'} className={cn(inputClass, managed && 'cursor-not-allowed border-transparent bg-secondary pl-8 text-secondary-foreground')} />
                             {managed && <Lock className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />}
                           </div>
                         </div>
@@ -194,7 +227,7 @@ export function GradebookManager() {
                           const managed = MANAGED_COMPONENTS.has(group.component.component_key)
                           return (
                             <td key={item.id} className="border-r p-1.5 text-center">
-                              <input type="number" inputMode="decimal" min="0" max={item.max_score} step="0.1" disabled={managed} value={scores[`${item.id}:${attempt.id}`] ?? ''} onChange={(event) => setScore(item.id, attempt.id, event.target.value)} placeholder="—" aria-label={`${item.title} de ${attempt.formation_enrollments?.people?.first_name ?? 'participante'}`} className={cn(inputClass, managed && 'cursor-not-allowed border-transparent bg-secondary text-secondary-foreground')} />
+                              <input type="number" inputMode="decimal" min="0" max={item.max_score} step="0.1" disabled={managed} value={displayScore(item.id, attempt.id)} onChange={(event) => setScore(item.id, attempt.id, event.target.value)} placeholder={item.id === attendanceComponent?.id ? 'Pendiente' : '—'} aria-label={`${item.title} de ${attempt.formation_enrollments?.people?.first_name ?? 'participante'}`} className={cn(inputClass, managed && 'cursor-not-allowed border-transparent bg-secondary text-secondary-foreground')} />
                             </td>
                           )
                         }))}
