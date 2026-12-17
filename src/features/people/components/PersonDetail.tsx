@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { ChevronLeft, CircleAlert, Pencil } from 'lucide-react'
+import { ChevronLeft, CircleAlert, Pencil, Phone } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { PersonFormationHistory } from '@/features/formation'
 import { cn } from '@/lib/utils'
@@ -31,13 +31,25 @@ function DataList({ children }: { children: ReactNode }) {
   return <dl className="grid grid-cols-[120px_minmax(0,1fr)] gap-x-3 gap-y-2.5 text-sm">{children}</dl>
 }
 
-function DataRow({ label, value }: { label: string; value: string }) {
+function DataRow({ label, value, href }: { label: string; value: string; href?: string }) {
   return (
     <>
       <dt className="text-muted-foreground">{label}</dt>
-      <dd className="break-words font-medium">{value}</dd>
+      <dd className="break-words font-medium">
+        {href ? (
+          <a href={href} className="inline-flex min-h-11 items-center gap-2 text-primary hover:underline md:min-h-0">
+            <Phone className="size-4 shrink-0" aria-hidden="true" />{value}
+          </a>
+        ) : value}
+      </dd>
     </>
   )
+}
+
+// Deja solo dígitos y el + inicial, para que el teléfono del celular pueda marcarlo.
+function phoneHref(phone: string | null): string | undefined {
+  const digits = phone?.replace(/[^\d+]/g, '') ?? ''
+  return digits.replace(/\+/g, '').length >= 6 ? `tel:${digits}` : undefined
 }
 
 function SectionTitle({ children }: { children: ReactNode }) {
@@ -148,7 +160,7 @@ export function PersonDetail() {
           <aside aria-label="Datos de la persona" className="divide-y rounded-2xl border bg-card px-4 py-2 md:px-5">
             <DataSection title="Contacto" defaultOpen>
               <DataList>
-                <DataRow label="Teléfono" value={current.phone ?? '—'} />
+                <DataRow label="Teléfono" value={current.phone ?? '—'} href={phoneHref(current.phone)} />
                 <DataRow label="Dirección" value={current.address ?? '—'} />
               </DataList>
             </DataSection>
