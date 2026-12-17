@@ -1,15 +1,14 @@
 import { Outlet, NavLink, useLocation, useNavigate } from 'react-router-dom'
-import { BookOpen, BarChart3, Church, LayoutDashboard, LogOut, Sun, Moon, Settings2, Users } from 'lucide-react'
+import { BookOpen, BarChart3, LayoutDashboard, LogOut, Sun, Moon, Settings2, Users } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { signOut } from '@/features/auth/hooks/useAuth'
 import { useThemeStore } from '@/store/themeStore'
 import { usePermissions } from '@/features/auth/permissions'
 
 const navItems = [
-  { to: '/dashboard', match: ['/dashboard'], icon: LayoutDashboard, label: 'Inicio' },
+  { to: '/dashboard', match: ['/dashboard', '/tasks', '/leader-tracking'], icon: LayoutDashboard, label: 'Inicio' },
   { to: '/people', match: ['/people'], icon: Users, label: 'Personas' },
   { to: '/formation', match: ['/formation'], icon: BookOpen, label: 'Formación' },
-  { to: '/ministries', match: ['/ministries', '/tasks', '/leader-tracking'], icon: Church, label: 'Ministerios' },
   { to: '/reports', match: ['/reports'], icon: BarChart3, label: 'Reportes' },
   { to: '/settings', match: ['/settings'], icon: Settings2, label: 'Administración' },
 ]

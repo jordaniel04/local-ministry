@@ -1,5 +1,6 @@
 import { useStudyCycles } from '../hooks/useStudyCycles'
-import { usePersonModuleHistory } from '../hooks/usePersonHistory'
+import { usePersonModuleHistory, usePersonValidations } from '../hooks/usePersonHistory'
+import { DESTINATION_LABELS, formatShortDate, VALIDATION_RESULT_LABELS } from '../validationLabels'
 
 type Props = { personId: string }
 
@@ -14,6 +15,7 @@ const RESULT_LABEL = { approved: 'Aprobado', reinforcement: 'Refuerzo' } as cons
 
 export function PersonFormationHistory({ personId }: Props) {
   const history = usePersonModuleHistory(personId)
+  const validations = usePersonValidations(personId)
   const cycles = useStudyCycles()
   const cycleName = new Map((cycles.data ?? []).map((cycle) => [cycle.id, cycle.name]))
 
@@ -22,6 +24,7 @@ export function PersonFormationHistory({ personId }: Props) {
   if (!history.data?.length) return <p className="text-sm text-muted-foreground">Aún no tiene manuales registrados.</p>
 
   return (
+    <div className="space-y-4">
     <ul className="divide-y rounded-lg border">
       {history.data.map((item) => (
         <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
@@ -41,5 +44,26 @@ export function PersonFormationHistory({ personId }: Props) {
         </li>
       ))}
     </ul>
+    {(validations.data ?? []).length > 0 && (
+      <div className="space-y-2">
+        <h3 className="text-sm font-semibold">Validaciones de conocimientos</h3>
+        <ul className="divide-y rounded-lg border">
+          {(validations.data ?? []).map((item) => (
+            <li key={item.id} className="space-y-0.5 px-4 py-3 text-sm">
+              <p className="font-medium">
+                {item.formation_modules?.name ?? 'Manual'} · {item.validation_result ? VALIDATION_RESULT_LABELS[item.validation_result] : ''}
+                {item.validation_score ? ` · ${item.validation_score}` : ''}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                {formatShortDate(item.validation_date)}
+                {item.validation_result === 'validated' && (item.certificate_delivered_on ? ` · Certificado entregado el ${formatShortDate(item.certificate_delivered_on)}` : ' · Certificado pendiente')}
+                {item.next_destination ? ` · Destino: ${DESTINATION_LABELS[item.next_destination]}` : ''}
+              </p>
+            </li>
+          ))}
+        </ul>
+      </div>
+    )}
+    </div>
   )
 }

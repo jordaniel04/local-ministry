@@ -1,9 +1,9 @@
-import { BookOpenCheck, CalendarCheck, ClipboardCheck, LineChart, UserPlus } from 'lucide-react'
+import { ArrowLeft } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router-dom'
 import {
-  CycleSetupChecklist,
   EnrollmentManager,
   ExpositionManager,
+  FormationHub,
   GradebookManager,
   PersonProgressView,
   StudentsProgressOverview,
@@ -13,36 +13,29 @@ import { cn } from '@/lib/utils'
 import { useActiveStudyCycle } from '@/features/formation/hooks/useStudyCycles'
 import { useLocalRoute } from '@/features/formation/hooks/useEnrollment'
 
-type Section = 'home' | 'enrollment' | 'gradebook' | 'exposition-groups' | 'exposition-notes' | 'route' | 'attendance'
+type Section = 'enrollment' | 'gradebook' | 'exposition-groups' | 'exposition-notes' | 'route' | 'attendance'
 
-const SECTIONS: Section[] = ['home', 'enrollment', 'gradebook', 'exposition-groups', 'exposition-notes', 'route', 'attendance']
+const SECTIONS: Section[] = ['enrollment', 'gradebook', 'exposition-groups', 'exposition-notes', 'route', 'attendance']
 
-const TABS: { label: string; target: Section; sections: Section[] }[] = [
-  { label: 'Resumen', target: 'home', sections: ['home'] },
-  { label: 'Matrícula', target: 'enrollment', sections: ['enrollment'] },
-  { label: 'Notas', target: 'gradebook', sections: ['gradebook'] },
-  { label: 'Exposiciones', target: 'exposition-groups', sections: ['exposition-groups', 'exposition-notes'] },
-  { label: 'Avance en la ruta', target: 'route', sections: ['route'] },
-  { label: 'Asistencia', target: 'attendance', sections: ['attendance'] },
-]
-
-const SUMMARY_CARDS: { target: Section; label: string; description: string; icon: typeof UserPlus; tone: string }[] = [
-  { target: 'enrollment', label: 'Matrícula', description: 'Inscribir grupos, registrar formación previa y cerrar módulos.', icon: UserPlus, tone: 'bg-accent text-accent-foreground' },
-  { target: 'gradebook', label: 'Notas', description: 'Registra las notas de cada participante y calcula el resultado.', icon: BookOpenCheck, tone: 'bg-accent text-accent-foreground' },
-  { target: 'exposition-groups', label: 'Exposiciones', description: 'Organiza los grupos y registra sus notas.', icon: ClipboardCheck, tone: 'bg-gold/15 text-warning-foreground' },
-  { target: 'route', label: 'Avance en la ruta', description: 'Consulta la ruta del ciclo en curso y el avance de cada persona.', icon: LineChart, tone: 'bg-accent text-accent-foreground' },
-  { target: 'attendance', label: 'Asistencia', description: 'Crea sesiones y marca quién asistió.', icon: CalendarCheck, tone: 'bg-accent text-accent-foreground' },
-]
+const TITLES: Record<Section, string> = {
+  enrollment: 'Matrícula',
+  gradebook: 'Notas',
+  'exposition-groups': 'Exposiciones',
+  'exposition-notes': 'Exposiciones',
+  route: 'Avance en la ruta',
+  attendance: 'Asistencia',
+}
 
 // Traduce los parámetros de URL antiguos (?section=evaluation&view=...) a una sección actual.
-function sectionFromParams(params: URLSearchParams): Section {
+// Sin parámetros devuelve null: se muestra la pantalla de tarjetas.
+function sectionFromParams(params: URLSearchParams): Section | null {
   const section = params.get('section')
   const view = params.get('view')
   if (section === 'attendance') return 'attendance'
   if (params.get('person') || section === 'students') return 'route'
   if (section === 'expositions' || (section === 'evaluation' && view === 'expositions')) return 'exposition-groups'
   if (section === 'evaluation' && view === 'gradebook') return 'gradebook'
-  return SECTIONS.find((item) => item === section) ?? 'home'
+  return SECTIONS.find((item) => item === section) ?? null
 }
 
 export function FormationPage() {
@@ -53,59 +46,33 @@ export function FormationPage() {
   const personId = searchParams.get('person') ?? ''
 
   function open(next: Section, person?: string) {
-    const params: Record<string, string> = next === 'home' ? {} : { section: next }
+    const params: Record<string, string> = { section: next }
     if (person) params.person = person
     setSearchParams(params)
   }
 
   const isExposition = section === 'exposition-groups' || section === 'exposition-notes'
 
+  if (!section) {
+    return (
+      <div className="mx-auto max-w-2xl space-y-6">
+        <header>
+          <h1 className="text-3xl font-bold tracking-tight">Formación</h1>
+          <p className="mt-1 text-sm text-muted-foreground">Ciclo en curso: {activeCycle?.name ?? 'ninguno'}{currentRoute ? ` · Ruta: ${currentRoute.name}` : ''}</p>
+        </header>
+        <FormationHub />
+      </div>
+    )
+  }
+
   return (
     <div className="space-y-6">
-      <header className="flex flex-col gap-1 md:flex-row md:items-baseline md:justify-between md:gap-4">
-        <h1 className="text-3xl font-bold tracking-tight">Formación</h1>
-        <p className="text-sm text-muted-foreground">Ciclo en curso: {activeCycle?.name ?? 'ninguno'}{currentRoute ? ` · Ruta: ${currentRoute.name}` : ''}</p>
+      <header className="space-y-2">
+        <Link to="/formation" className="inline-flex min-h-10 items-center gap-1 text-sm font-medium text-primary hover:underline">
+          <ArrowLeft className="size-4" aria-hidden="true" /> Formación
+        </Link>
+        <h1 className="text-3xl font-bold tracking-tight">{TITLES[section]}</h1>
       </header>
-
-      <nav aria-label="Formación" className="flex gap-1 overflow-x-auto border-b border-border">
-        {TABS.map((tab) => {
-          const active = tab.sections.includes(section)
-          return (
-            <button
-              key={tab.target}
-              type="button"
-              aria-current={active ? 'page' : undefined}
-              onClick={() => open(tab.target)}
-              className={cn(
-                'shrink-0 border-b-2 px-3 py-2 text-sm transition-colors',
-                active ? 'border-primary font-medium text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'
-              )}
-            >
-              {tab.label}
-            </button>
-          )
-        })}
-      </nav>
-
-      {section === 'home' && <CycleSetupChecklist />}
-
-      {section === 'home' && (
-        <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
-          {SUMMARY_CARDS.map(({ target, label, description, icon: Icon, tone }) => (
-            <button
-              key={target}
-              type="button"
-              onClick={() => open(target)}
-              className="group flex min-h-44 flex-col rounded-2xl border bg-card p-5 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <span className={cn('flex size-11 items-center justify-center rounded-xl', tone)}><Icon className="size-5" /></span>
-              <span className="mt-5 font-semibold">{label}</span>
-              <span className="mt-1 text-sm leading-5 text-muted-foreground">{description}</span>
-              <span className="mt-auto pt-4 text-sm font-medium text-primary">Abrir →</span>
-            </button>
-          ))}
-        </section>
-      )}
 
       {section === 'enrollment' && <EnrollmentManager />}
       {section === 'gradebook' && <section className="evaluation-shell"><GradebookManager /></section>}

@@ -1,11 +1,11 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Check, ChevronRight, Flag, Play, Search, Trophy } from 'lucide-react'
+import { ChevronRight, Flag, Play, Search, Sprout, Trophy } from 'lucide-react'
 import { gsap } from 'gsap'
 import { Input } from '@/components/ui/input'
 import { usePeople } from '@/features/people/hooks/usePeople'
 import { cn } from '@/lib/utils'
-import { useAllPeopleProgress, useModules } from '../hooks/useFormation'
-import { useLocalRoute } from '../hooks/useEnrollment'
+import { useModules } from '../hooks/useFormation'
+import { useHistoricalModuleCompletions, useLocalRoute, useModuleEnrollments } from '../hooks/useEnrollment'
 import { useRouteModules } from '../hooks/useRoutes'
 import type { Person } from '@/features/people/types'
 import type { PersonProgressSummary } from '../types'
@@ -37,28 +37,83 @@ function createRoutePoints(count: number, mapHeight: number): MapPoint[] {
   })
 }
 
+type StageFilter = 'active' | 'all' | 'done' | 'none' | string
+
+type PersonRoute = {
+  summary: PersonProgressSummary
+  doneIds: Set<string>
+  involved: boolean
+}
+
 export function StudentsProgressOverview({ onSelectPerson }: Props) {
   const [search, setSearch] = useState('')
   const [view, setView] = useState<'list' | 'map'>('list')
-  const [stage, setStage] = useState('all')
+  const [stage, setStage] = useState<StageFilter>('active')
   const [animationRun, setAnimationRun] = useState(0)
   const boardRef = useRef<HTMLDivElement>(null)
   const { data: people, isLoading: peopleLoading } = usePeople()
   const { data: modules, isLoading: modulesLoading } = useModules()
   const { data: route, isLoading: routeLoading } = useLocalRoute()
   const { data: routeModules = [], isLoading: routeModulesLoading } = useRouteModules(route?.id ?? null)
-  const activePeople = useMemo(
-    () => (people ?? []).filter((person) => person.is_active),
-    [people]
-  )
-  const personIds = useMemo(() => activePeople.map((person) => person.id), [activePeople])
-  const routeStages = routeModules
+  const { data: enrollments = [], isLoading: enrollmentsLoading } = useModuleEnrollments()
+  const { data: historical = [], isLoading: historicalLoading } = useHistoricalModuleCompletions(route?.id ?? null)
+  const activePeople = useMemo(() => (people ?? []).filter((person) => person.is_active), [people])
+  const routeStages = useMemo(() => routeModules
     .map((entry) => modules?.find((module) => module.id === entry.module_id))
-    .filter((module): module is NonNullable<typeof modules>[number] => Boolean(module?.is_active))
-  const { data: summaries, isLoading: progressLoading } = useAllPeopleProgress(personIds, routeStages.map((module) => module.id))
+    .filter((module): module is NonNullable<typeof modules>[number] => Boolean(module?.is_active)),
+  [routeModules, modules])
+
+  const routeByPerson = useMemo(() => {
+    const total = routeStages.length
+    const stageIds = routeStages.map((module) => module.id)
+    const doneBy = new Map<string, Set<string>>()
+    const currentBy = new Map<string, Set<string>>()
+    const add = (map: Map<string, Set<string>>, personId: string, moduleId: string) => {
+      const set = map.get(personId) ?? new Set<string>()
+      set.add(moduleId)
+      map.set(personId, set)
+    }
+    for (const row of enrollments) {
+      const personId = row.formation_enrollments?.person_id
+      if (!personId || !stageIds.includes(row.module_id)) continue
+      if (row.status === 'in_progress') add(currentBy, personId, row.module_id)
+      else if (row.status === 'completed' && row.final_result !== 'reinforcement') add(doneBy, personId, row.module_id)
+    }
+    for (const row of historical as { module_id: string | null; validation_result: string | null; formation_enrollments: { person_id: string } | null }[]) {
+      const personId = row.formation_enrollments?.person_id
+      if (!personId || !row.module_id || !stageIds.includes(row.module_id)) continue
+      if (row.validation_result && row.validation_result !== 'validated') continue
+      add(doneBy, personId, row.module_id)
+    }
+    const result = new Map<string, PersonRoute>()
+    for (const person of activePeople) {
+      const doneIds = doneBy.get(person.id) ?? new Set<string>()
+      // Un solo lugar en el mapa: el último manual de la ruta en el que está cursando.
+      // Si no cursa ninguno, va al manual siguiente al más avanzado que completó.
+      const cursando = stageIds.filter((id) => currentBy.get(person.id)?.has(id) && !doneIds.has(id))
+      const lastDone = stageIds.reduce((acc, id, index) => (doneIds.has(id) ? index : acc), -1)
+      const current = cursando.length > 0 ? cursando[cursando.length - 1] : (lastDone >= 0 ? stageIds.slice(lastDone + 1).find((id) => !doneIds.has(id)) ?? null : null)
+      const completedRoute = total > 0 && stageIds.every((id) => doneIds.has(id))
+      result.set(person.id, {
+        doneIds,
+        involved: doneIds.size > 0 || current !== null,
+        summary: {
+          personId: person.id,
+          completedCount: doneIds.size,
+          totalCount: total,
+          progressPercentage: total > 0 ? Math.round((doneIds.size / total) * 100) : 0,
+          currentModuleId: completedRoute ? null : current,
+          currentModuleName: completedRoute ? 'Ruta completada' : routeStages.find((m) => m.id === current)?.name ?? '',
+          completedRoute,
+        },
+      })
+    }
+    return result
+  }, [activePeople, enrollments, historical, routeStages])
+
   const summaryByPerson = useMemo(
-    () => new Map((summaries ?? []).map((summary) => [summary.personId, summary])),
-    [summaries]
+    () => new Map([...routeByPerson].map(([id, value]) => [id, value.summary])),
+    [routeByPerson]
   )
   const mapHeight = Math.max(680, Math.ceil((routeStages.length + 1) / X_POSITIONS.length) * 170)
   const startPoint: MapPoint = { x: 70, y: mapHeight - 50 }
@@ -69,12 +124,43 @@ export function StudentsProgressOverview({ onSelectPerson }: Props) {
     .map((point) => `${point.x},${point.y}`)
     .join(' ')
   const normalizedSearch = search.trim().toLocaleLowerCase('es')
-  const visiblePeople = useMemo(() => activePeople.filter((person) =>
+  const searched = useMemo(() => activePeople.filter((person) =>
     !normalizedSearch || `${person.first_name} ${person.last_name}`
       .toLocaleLowerCase('es')
       .includes(normalizedSearch)
   ), [activePeople, normalizedSearch])
-  const isLoading = peopleLoading || modulesLoading || progressLoading || routeLoading || routeModulesLoading
+  // En el mapa solo aparecen quienes ya tienen actividad en la ruta.
+  const visiblePeople = useMemo(
+    () => searched.filter((person) => routeByPerson.get(person.id)?.involved),
+    [searched, routeByPerson]
+  )
+  const isLoading = peopleLoading || modulesLoading || routeLoading || routeModulesLoading || enrollmentsLoading || historicalLoading
+
+  const counts = useMemo(() => {
+    const byStage = new Map<string, number>()
+    let active = 0
+    let completed = 0
+    let none = 0
+    for (const person of searched) {
+      const info = routeByPerson.get(person.id)
+      if (!info?.involved) { none += 1; continue }
+      if (info.summary.completedRoute) { completed += 1; continue }
+      active += 1
+      if (info.summary.currentModuleId) byStage.set(info.summary.currentModuleId, (byStage.get(info.summary.currentModuleId) ?? 0) + 1)
+    }
+    return { byStage, active, completed, none }
+  }, [searched, routeByPerson])
+
+  const listPeople = useMemo(() => searched.filter((person) => {
+    const info = routeByPerson.get(person.id)
+    if (!info) return false
+    if (stage === 'none') return !info.involved
+    if (!info.involved) return false
+    if (stage === 'all') return true
+    if (stage === 'done') return info.summary.completedRoute
+    if (stage === 'active') return !info.summary.completedRoute
+    return !info.summary.completedRoute && info.summary.currentModuleId === stage
+  }), [searched, routeByPerson, stage])
 
   useLayoutEffect(() => {
     if (!boardRef.current || isLoading) return
@@ -97,25 +183,21 @@ export function StudentsProgressOverview({ onSelectPerson }: Props) {
     </p>
   }
 
-  const stageCounts = useMemo(() => {
-    const counts = new Map<string, number>()
-    let completed = 0
-    for (const person of visiblePeople) {
-      const summary = summaryByPerson.get(person.id)
-      if (summary?.completedRoute) completed += 1
-      else if (summary?.currentModuleId) counts.set(summary.currentModuleId, (counts.get(summary.currentModuleId) ?? 0) + 1)
-    }
-    return { counts, completed }
-  }, [visiblePeople, summaryByPerson])
-  const listPeople = useMemo(() => visiblePeople.filter((person) => {
-    const summary = summaryByPerson.get(person.id)
-    if (stage === 'all') return true
-    if (stage === 'done') return Boolean(summary?.completedRoute)
-    return !summary?.completedRoute && summary?.currentModuleId === stage
-  }), [visiblePeople, summaryByPerson, stage])
+  const chips: { id: StageFilter; label: string; count: number }[] = [
+    { id: 'active', label: 'En curso', count: counts.active },
+    ...routeStages.map((module) => ({ id: module.id, label: module.name, count: counts.byStage.get(module.id) ?? 0 })),
+    { id: 'done', label: 'Ruta completa', count: counts.completed },
+    { id: 'none', label: 'Sin iniciar', count: counts.none },
+  ]
 
   return (
-    <section className="space-y-4">
+    <section className="space-y-5">
+      <div className="grid grid-cols-3 gap-3">
+        <StatTile label="En curso" value={counts.active} tone="primary" />
+        <StatTile label="Ruta completa" value={counts.completed} tone="gold" />
+        <StatTile label="Sin iniciar" value={counts.none} tone="muted" />
+      </div>
+
       <div className="flex flex-wrap items-center gap-3">
         <div role="group" aria-label="Vista" className="flex w-full rounded-xl bg-muted p-1 md:inline-flex md:w-auto">
           {([['list', 'Lista'], ['map', 'Mapa']] as const).map(([value, label]) => (
@@ -147,19 +229,16 @@ export function StudentsProgressOverview({ onSelectPerson }: Props) {
 
       {view === 'list' && (
         <div role="group" aria-label="Etapa" className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:flex-wrap md:px-0">
-          {[
-            { id: 'all', label: 'Todas', count: visiblePeople.length },
-            ...routeStages.map((module) => ({ id: module.id, label: module.name, count: stageCounts.counts.get(module.id) ?? 0 })),
-            { id: 'done', label: 'Completada', count: stageCounts.completed },
-          ].map((chip) => (
+          {chips.map((chip) => (
             <button
               key={chip.id}
               type="button"
               aria-pressed={stage === chip.id}
               onClick={() => setStage(chip.id)}
-              className={cn('inline-flex min-h-10 shrink-0 items-center whitespace-nowrap rounded-full px-4 text-sm', stage === chip.id ? 'bg-primary font-semibold text-primary-foreground' : 'bg-secondary text-secondary-foreground')}
+              className={cn('inline-flex min-h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-full px-4 text-sm', stage === chip.id ? 'bg-primary font-semibold text-primary-foreground' : 'bg-secondary text-secondary-foreground')}
             >
-              {chip.label} ({chip.count})
+              {chip.label}
+              <span className={cn('rounded-full px-1.5 text-xs font-semibold', stage === chip.id ? 'bg-primary-foreground/20' : 'bg-background/60')}>{chip.count}</span>
             </button>
           ))}
         </div>
@@ -171,46 +250,41 @@ export function StudentsProgressOverview({ onSelectPerson }: Props) {
         ) : listPeople.length === 0 ? (
           <p className="rounded-2xl border border-dashed p-8 text-center text-sm text-muted-foreground">No hay personas en esta etapa.</p>
         ) : (
-          <div className="overflow-hidden rounded-2xl border">
-            <div className="hidden grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1.2fr)_7.5rem] gap-4 border-b bg-secondary px-5 py-3 text-sm font-semibold text-secondary-foreground md:grid">
-              <span>Persona</span><span>Manual actual</span><span>Avance</span><span className="text-right">Lecciones</span>
-            </div>
-            <ul>
-              {listPeople.map((person) => {
-                const summary = summaryByPerson.get(person.id)
-                const done = Boolean(summary?.completedRoute)
-                const percent = Math.round(summary?.progressPercentage ?? 0)
-                const low = !done && percent < 10
-                const stageName = done ? '—' : summary?.currentModuleName ?? '—'
-                return (
-                  <li key={person.id} className="border-b last:border-b-0">
-                    <button
-                      type="button"
-                      onClick={() => onSelectPerson(person.id)}
-                      className={cn('flex min-h-[4.75rem] w-full items-center gap-3 px-3.5 py-2.5 text-left hover:bg-muted/40 md:grid md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1.2fr)_7.5rem] md:gap-4 md:px-5', low && 'bg-gold/10')}
-                    >
-                      <span className="flex min-w-0 flex-1 items-center gap-3">
-                        <span aria-hidden="true" className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-accent text-sm font-bold text-accent-foreground md:size-9">
-                          {person.avatar_url ? <img src={person.avatar_url} alt="" className="size-full object-cover" /> : <>{person.first_name[0] ?? ''}{person.last_name[0] ?? ''}</>}
-                        </span>
-                        <span className="min-w-0 flex-1">
-                          <span className="block truncate font-semibold md:text-[15px]">{person.last_name}, {person.first_name}</span>
-                          <span className="block truncate text-sm text-muted-foreground md:hidden">{done ? '' : stageName}</span>
-                          <span className="mt-1 flex items-center gap-2 md:hidden">
-                            {done ? <CompletedBadge /> : <ProgressBar percent={percent} />}
-                          </span>
-                        </span>
+          <ul className="grid gap-3 md:grid-cols-2">
+            {listPeople.map((person) => {
+              const info = routeByPerson.get(person.id)
+              if (!info) return null
+              const { summary, doneIds } = info
+              const done = summary.completedRoute
+              const idle = !info.involved
+              return (
+                <li key={person.id}>
+                  <button
+                    type="button"
+                    onClick={() => onSelectPerson(person.id)}
+                    className="flex min-h-24 w-full items-center gap-3.5 rounded-2xl border bg-card p-4 text-left transition hover:border-primary/50 hover:bg-muted/40"
+                  >
+                    <span aria-hidden="true" className="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-full bg-accent text-sm font-bold text-accent-foreground">
+                      {person.avatar_url ? <img src={person.avatar_url} alt="" className="size-full object-cover" /> : <>{person.first_name[0] ?? ''}{person.last_name[0] ?? ''}</>}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-semibold">{person.last_name}, {person.first_name}</span>
+                      <span className="mt-0.5 block truncate text-sm text-muted-foreground">
+                        {done ? 'Completó toda la ruta' : idle ? 'Aún no inicia la ruta' : summary.currentModuleName || 'Entre manuales'}
                       </span>
-                      <span className="hidden truncate md:block">{stageName}</span>
-                      <span className="hidden items-center gap-2.5 md:flex">{done ? <CompletedBadge /> : <ProgressBar percent={percent} />}</span>
-                      <span className="hidden text-right text-sm text-muted-foreground md:block">{summary?.completedCount ?? 0} de {summary?.totalCount ?? 0}</span>
-                      <ChevronRight className="size-5 shrink-0 text-muted-foreground md:hidden" aria-hidden="true" />
-                    </button>
-                  </li>
-                )
-              })}
-            </ul>
-          </div>
+                      <span className="mt-2.5 flex items-center gap-2.5">
+                        <StageSegments stages={routeStages} doneIds={doneIds} currentId={summary.currentModuleId} />
+                        <span className="shrink-0 text-xs font-semibold text-muted-foreground">{summary.completedCount}/{summary.totalCount}</span>
+                      </span>
+                    </span>
+                    {done
+                      ? <Trophy className="size-6 shrink-0 text-gold" aria-hidden="true" />
+                      : <ChevronRight className="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />}
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
         )
       ) : isLoading ? (
         <div className="h-[520px] animate-pulse rounded-[2rem] bg-muted" />
@@ -285,13 +359,8 @@ export function StudentsProgressOverview({ onSelectPerson }: Props) {
         </div>
       )}
 
-      <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-1 text-xs text-muted-foreground">
-        <span>{activePeople.length} estudiantes activos</span>
-        <span>{routeStages.length} etapas de formación</span>
-        <span>Selecciona un avatar para abrir su ruta</span>
-      </div>
       <p className="text-center text-xs text-muted-foreground">
-        La ubicación representa avance formativo registrado; no expresa rango espiritual ni importancia dentro de la iglesia.
+        {counts.active + counts.completed} personas en la ruta · {routeStages.length} manuales · La ubicación muestra avance formativo, no rango espiritual.
       </p>
     </section>
   )
@@ -337,10 +406,10 @@ function RouteNode({
       </div>
       <div
         className={cn(
-          'relative flex size-14 items-center justify-center rounded-full border-b-4 bg-gradient-to-br text-xl font-black text-white shadow-lg ring-4 sm:size-16',
+          'relative flex size-14 items-center justify-center rounded-full bg-gradient-to-br text-xl font-black text-white shadow-lg ring-4 sm:size-16',
           goal
-            ? 'border-gold from-gold to-gold/80 text-warning-foreground ring-gold/30'
-            : `border-primary/30 ${NODE_COLORS[index % NODE_COLORS.length]}`
+            ? 'from-gold to-gold/80 text-warning-foreground ring-gold/30'
+            : `${NODE_COLORS[index % NODE_COLORS.length]}`
         )}
       >
         {goal ? <Trophy className="size-7" /> : index + 1}
@@ -385,21 +454,31 @@ function RouteNode({
   )
 }
 
-function ProgressBar({ percent }: { percent: number }) {
+function StatTile({ label, value, tone }: { label: string; value: number; tone: 'primary' | 'gold' | 'muted' }) {
+  const Icon = tone === 'primary' ? Sprout : tone === 'gold' ? Trophy : Flag
   return (
-    <>
-      <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted md:h-2" role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}>
-        <span className="block h-full bg-primary" style={{ width: `${percent}%` }} />
+    <div className="flex items-center gap-3 rounded-2xl border bg-card p-3.5 md:p-4">
+      <span aria-hidden="true" className={cn('flex size-11 shrink-0 items-center justify-center rounded-xl', tone === 'primary' && 'bg-accent text-accent-foreground', tone === 'gold' && 'bg-gold/20 text-warning-foreground', tone === 'muted' && 'bg-muted text-muted-foreground')}>
+        <Icon className="size-5" />
       </span>
-      <b className="min-w-9 text-right text-xs font-semibold">{percent}%</b>
-    </>
+      <span className="min-w-0">
+        <span className="block text-2xl font-bold leading-none">{value}</span>
+        <span className="mt-1 block truncate text-xs text-muted-foreground">{label}</span>
+      </span>
+    </div>
   )
 }
 
-function CompletedBadge() {
+function StageSegments({ stages, doneIds, currentId }: { stages: { id: string; name: string }[]; doneIds: Set<string>; currentId: string | null }) {
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-full bg-accent px-2.5 py-1 text-xs font-semibold text-accent-foreground">
-      <Check className="size-3" strokeWidth={3} aria-hidden="true" /> Ruta completada
+    <span className="flex h-2 flex-1 gap-1" role="img" aria-label={`${doneIds.size} de ${stages.length} manuales completados`}>
+      {stages.map((module) => (
+        <span
+          key={module.id}
+          title={module.name}
+          className={cn('h-full flex-1 rounded-full', doneIds.has(module.id) ? 'bg-primary' : module.id === currentId ? 'bg-gold' : 'bg-muted')}
+        />
+      ))}
     </span>
   )
 }

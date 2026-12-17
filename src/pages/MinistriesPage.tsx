@@ -1,9 +1,10 @@
+import { AdminPageHeader } from '@/components/AdminPageHeader'
 import { MinistriesList } from '@/features/ministries'
 
 export function MinistriesPage() {
   return (
     <div className="space-y-4">
-      <h1 className="text-2xl font-bold md:text-3xl">Ministerios</h1>
+      <AdminPageHeader title="Ministerios y líderes" description="Listado de los ministerios de la iglesia y quién los lidera." />
       <MinistriesList />
     </div>
   )

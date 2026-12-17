@@ -16,9 +16,10 @@ import { FormationRoutesPage } from '@/pages/FormationRoutesPage'
 import { ReportsPage } from '@/pages/ReportsPage'
 import { AssessmentPlanPage } from '@/pages/AssessmentPlanPage'
 import { AccessSettingsPage } from '@/pages/AccessSettingsPage'
+import { AttendanceGradePage } from '@/pages/AttendanceGradePage'
+import { ExcludedPeoplePage } from '@/pages/ExcludedPeoplePage'
 
-const MINISTRY_TABS: SectionTab[] = [
-  { to: '/ministries', label: 'Ministerios' },
+const LEADER_TABS: SectionTab[] = [
   { to: '/tasks', label: 'Tareas' },
   { to: '/leader-tracking', label: 'Seguimiento 1:1' },
 ]
@@ -48,9 +49,8 @@ export const router =createBrowserRouter([
       { path: 'people', element: <PeoplePage /> },
       { path: 'people/:id', element: <PersonDetailPage /> },
       {
-        element: <SectionTabs label="Ministerios" tabs={MINISTRY_TABS} />,
+        element: <SectionTabs label="Líderes" tabs={LEADER_TABS} />,
         children: [
-          { path: 'ministries', element: <MinistriesPage /> },
           { path: 'tasks', element: <TasksPage /> },
           { path: 'leader-tracking', element: <LeaderTrackingPage /> },
         ],
@@ -62,6 +62,10 @@ export const router =createBrowserRouter([
       { path: 'settings/formation-routes', element: <ProtectedRoute roles={['admin']}><FormationRoutesPage /></ProtectedRoute> },
       { path: 'settings/study-cycles', element: <ProtectedRoute roles={['admin']}><StudyCyclesPage /></ProtectedRoute> },
       { path: 'settings/assessment-plan', element: <ProtectedRoute roles={['admin']}><AssessmentPlanPage /></ProtectedRoute> },
+      { path: 'settings/ministries', element: <ProtectedRoute roles={['admin']}><MinistriesPage /></ProtectedRoute> },
+      { path: 'ministries', element: <Navigate to="/settings/ministries" replace /> },
+      { path: 'settings/attendance-grade', element: <ProtectedRoute roles={['admin']}><AttendanceGradePage /></ProtectedRoute> },
+      { path: 'settings/excluded-people', element: <ProtectedRoute roles={['admin']}><ExcludedPeoplePage /></ProtectedRoute> },
       { path: 'settings/access', element: <ProtectedRoute roles={['admin']}><AccessSettingsPage /></ProtectedRoute> },
       { path: 'settings/curriculum', element: <Navigate to="/settings/formation-routes" replace /> },
       { path: 'notes', element: <Navigate to="/formation?section=exposition-notes" replace /> },

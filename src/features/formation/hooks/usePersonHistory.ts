@@ -31,3 +31,33 @@ export function usePersonModuleHistory(personId: string) {
     },
   })
 }
+
+export type PersonValidation = {
+  id: string
+  observed_at: string | null
+  validation_score: string | null
+  validation_result: 'validated' | 'reinforcement' | 'accompaniment' | null
+  validation_date: string | null
+  validation_notes: string | null
+  certificate_delivered_on: string | null
+  next_destination: 'discipling' | 'consolidating' | 'other' | null
+  formation_modules: { name: string } | null
+}
+
+// Validaciones de conocimientos (examen de alineación) de una persona.
+export function usePersonValidations(personId: string) {
+  return useQuery({
+    queryKey: ['person-validations', personId],
+    enabled: Boolean(personId),
+    queryFn: async (): Promise<PersonValidation[]> => {
+      const { data, error } = await db
+        .from('formation_module_progress')
+        .select('id,observed_at,validation_score,validation_result,validation_date,validation_notes,certificate_delivered_on,next_destination,formation_modules(name),formation_enrollments!inner(person_id)')
+        .eq('formation_enrollments.person_id', personId)
+        .not('validation_result', 'is', null)
+        .order('validation_date', { ascending: false, nullsFirst: false })
+      if (error) throw error
+      return data ?? []
+    },
+  })
+}
