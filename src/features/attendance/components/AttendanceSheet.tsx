@@ -163,7 +163,7 @@ export function AttendanceSheet({ session, onBack, onDelete }: Props) {
         </ul>
       )}
 
-      <div className="sticky bottom-16 border-t bg-card p-3 md:hidden">
+      <div className="border-t bg-card p-3 md:hidden">
         <Button variant="outline" className="h-13 w-full border-primary text-base text-primary" disabled={pending.length === 0 || markMany.isPending} onClick={() => void markPendingPresent()}>
           Marcar {pending.length} pendientes como presentes
         </Button>
