@@ -1,11 +1,11 @@
 import { useState, type ReactNode } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
-import { ChevronLeft, ChevronRight, MoreVertical, Pencil } from 'lucide-react'
-import { useConfirm } from '@/components/useConfirm'
+import { Link, useParams } from 'react-router-dom'
+import { ChevronLeft, CircleAlert, Pencil } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { PersonFormationHistory } from '@/features/formation'
 import { cn } from '@/lib/utils'
-import { useDeactivatePerson, usePerson, useUpdatePerson } from '../hooks/usePeople'
+import { usePerson, useUpdatePerson } from '../hooks/usePeople'
+import { getMissingPersonData } from '../missingData'
 import { HOLY_SPIRIT_LABELS, MARITAL_STATUS_LABELS } from '../types'
 import type { HolySpiritExperience, MaritalStatus, PersonType } from '../types'
 import { AvatarUpload } from './AvatarUpload'
@@ -46,13 +46,9 @@ function SectionTitle({ children }: { children: ReactNode }) {
 
 export function PersonDetail() {
   const { id } = useParams<{ id: string }>()
-  const navigate = useNavigate()
   const { data: person, isLoading, error } = usePerson(id!)
-  const deactivate = useDeactivatePerson()
-  const confirm = useConfirm()
   const updatePerson = useUpdatePerson()
   const [editOpen, setEditOpen] = useState(false)
-  const [menuOpen, setMenuOpen] = useState(false)
 
   if (isLoading) {
     return (
@@ -77,23 +73,7 @@ export function PersonDetail() {
     }
   }
 
-  async function handleDeactivate() {
-    setMenuOpen(false)
-    const accepted = await confirm({
-      title: `¿Archivar a ${current.first_name} ${current.last_name}?`,
-      description: 'El registro quedará archivado.',
-      confirmLabel: 'Archivar',
-    })
-    if (!accepted) return
-    await deactivate.mutateAsync(current.id)
-    navigate('/people')
-  }
-
-  const followUp = [
-    { to: `/attendance?person=${current.id}`, label: 'Asistencia' },
-    { to: `/tasks?person=${current.id}`, label: 'Tareas' },
-    { to: `/leader-tracking?person=${current.id}`, label: 'Seguimiento 1:1' },
-  ]
+  const missing = getMissingPersonData(current)
 
   return (
     <>
@@ -102,23 +82,6 @@ export function PersonDetail() {
           <Link to="/people" className="-ml-2 inline-flex min-h-11 items-center gap-0.5 rounded-lg px-2 font-semibold text-primary hover:bg-accent/60">
             <ChevronLeft className="size-5" aria-hidden="true" />Personas
           </Link>
-          {current.is_active && (
-            <div className="relative">
-              <Button variant="ghost" size="icon" aria-label="Más acciones" aria-expanded={menuOpen} onClick={() => setMenuOpen((open) => !open)}>
-                <MoreVertical />
-              </Button>
-              {menuOpen && (
-                <>
-                  <div className="fixed inset-0 z-10" onClick={() => setMenuOpen(false)} aria-hidden="true" />
-                  <div className="absolute right-0 top-full z-20 mt-1 w-48 rounded-lg border bg-popover p-1 shadow-md">
-                    <button type="button" disabled={deactivate.isPending} onClick={() => void handleDeactivate()} className="flex min-h-11 w-full items-center rounded-md px-3 text-left text-sm text-destructive hover:bg-destructive/10">
-                      Archivar persona
-                    </button>
-                  </div>
-                </>
-              )}
-            </div>
-          )}
         </div>
 
         <header className="flex flex-col gap-4 rounded-2xl border bg-secondary p-5 sm:flex-row sm:items-center md:p-6">
@@ -128,8 +91,13 @@ export function PersonDetail() {
             <div className="mt-2.5 flex flex-wrap items-center gap-2">
               <PersonBadge type={current.person_type as PersonType} />
               <ParticipationBadge status={participation} />
-              {!current.is_active && <span className="rounded-full bg-destructive/10 px-2.5 py-1 text-xs font-semibold text-destructive">Archivado</span>}
             </div>
+            {missing.length > 0 && (
+              <p className="mt-2.5 flex items-start gap-2 text-sm text-muted-foreground">
+                <CircleAlert className="mt-0.5 size-4 shrink-0 text-warning-foreground" aria-hidden="true" />
+                <span>Faltan: {missing.join(', ')}.</span>
+              </p>
+            )}
           </div>
           <Button variant="outline" className="h-12 gap-2 border-primary px-5 text-primary sm:h-11" onClick={() => setEditOpen(true)}>
             <Pencil aria-hidden="true" />Editar
@@ -174,20 +142,6 @@ export function PersonDetail() {
                 <Link to={`/formation?section=route&person=${current.id}`} className="inline-flex min-h-11 items-center text-sm font-semibold text-primary hover:underline">Ver avance en la ruta →</Link>
               </div>
               <PersonFormationHistory personId={current.id} />
-            </section>
-
-            <section aria-label="Seguimiento" className="space-y-2">
-              <SectionTitle>Seguimiento</SectionTitle>
-              <ul className="divide-y overflow-hidden rounded-xl border bg-card">
-                {followUp.map(({ to, label }) => (
-                  <li key={to}>
-                    <Link to={to} className="flex min-h-13 items-center justify-between px-4 font-medium hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
-                      {label}
-                      <ChevronRight className="size-4 text-muted-foreground" aria-hidden="true" />
-                    </Link>
-                  </li>
-                ))}
-              </ul>
             </section>
           </div>
 

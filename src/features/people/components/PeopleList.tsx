@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Search } from 'lucide-react'
+import { CircleAlert, Search } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 import { usePeople } from '../hooks/usePeople'
-import { ParticipationBadge } from './ParticipationBadge'
+import { getMissingPersonData } from '../missingData'
 import type { Person, PersonType } from '../types'
 import { PERSON_TYPE_LABELS } from '../types'
 
@@ -39,6 +39,7 @@ export function PeopleList() {
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState<FilterType>('all')
   const [participation, setParticipation] = useState<ParticipationFilter>('all')
+  const [onlyIncomplete, setOnlyIncomplete] = useState(false)
 
   if (error) return <p role="alert" className="text-sm text-destructive">Error al cargar personas: {error.message}</p>
 
@@ -47,8 +48,10 @@ export function PeopleList() {
   const byParticipation = active.filter((person: Person) => matchesParticipation(person, participation))
   const filtered = byParticipation.filter((person: Person) =>
     (filter === 'all' || person.person_type === filter) &&
+    (!onlyIncomplete || getMissingPersonData(person).length > 0) &&
     normalizeSearchText(`${person.first_name} ${person.last_name}`).includes(needle)
   )
+  const incompleteCount = active.filter((person: Person) => getMissingPersonData(person).length > 0).length
   const countFor = (value: FilterType) => byParticipation.filter((person: Person) => value === 'all' || person.person_type === value).length
 
   return (
@@ -82,6 +85,18 @@ export function PeopleList() {
             {label} ({countFor(value)})
           </button>
         ))}
+        <button
+          type="button"
+          aria-pressed={onlyIncomplete}
+          onClick={() => setOnlyIncomplete((value) => !value)}
+          className={cn(
+            'inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full border px-4 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+            onlyIncomplete ? 'border-primary bg-primary font-semibold text-primary-foreground' : 'border-gold/60 text-foreground hover:bg-gold/10'
+          )}
+        >
+          <CircleAlert className="size-4" aria-hidden="true" />
+          Datos incompletos ({incompleteCount})
+        </button>
       </div>
 
       <div className="flex items-center justify-between gap-3">
@@ -104,17 +119,21 @@ export function PeopleList() {
         <div className="space-y-2">{[...Array(5)].map((_, i) => <div key={i} className="h-[72px] animate-pulse rounded-xl bg-muted" />)}</div>
       ) : filtered.length === 0 ? (
         <p className="py-12 text-center text-muted-foreground">
-          {search || filter !== 'all' || participation !== 'all' ? 'No hay personas que coincidan con el filtro.' : 'No hay personas registradas aún.'}
+          {search || filter !== 'all' || participation !== 'all' || onlyIncomplete ? 'No hay personas que coincidan con el filtro.' : 'No hay personas registradas aún.'}
         </p>
       ) : (
         <ul className="divide-y overflow-hidden rounded-2xl border bg-card">
-          {filtered.map((person: Person) => (
+          {filtered.map((person: Person) => {
+            const missing = getMissingPersonData(person)
+            return (
             <li key={person.id}>
               <Link
                 to={`/people/${person.id}`}
                 className={cn(
-                  'flex min-h-[72px] items-center gap-3 px-4 py-2.5 transition-colors hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
-                  person.participation_status === 'inactive' && 'bg-gold/10'
+                  'flex min-h-[72px] items-center gap-3 px-4 py-2.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
+                  person.participation_status === 'active' && 'bg-accent/60 hover:bg-accent',
+                  person.participation_status === 'inactive' && 'bg-gold/15 hover:bg-gold/30',
+                  person.participation_status === null && 'hover:bg-accent/50'
                 )}
               >
                 <span className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-accent font-bold text-accent-foreground">
@@ -128,12 +147,19 @@ export function PeopleList() {
                   <span className="block truncate text-base font-semibold">{person.last_name}, {person.first_name}</span>
                   <span className="mt-0.5 block truncate text-sm text-muted-foreground">
                     {PERSON_TYPE_LABELS[person.person_type as PersonType]} · {person.phone ?? person.email ?? 'Sin contacto registrado'}
+                    <span className="sr-only"> · Participación: {person.participation_status === 'active' ? 'activa' : person.participation_status === 'inactive' ? 'inactiva' : 'sin definir'}</span>
                   </span>
                 </span>
-                <ParticipationBadge status={person.participation_status as 'active' | 'inactive' | null} className="shrink-0" />
+                {missing.length > 0 && (
+                  <span className="flex shrink-0 items-center text-warning-foreground" title={`Faltan: ${missing.join(', ')}`}>
+                    <CircleAlert className="size-5" aria-hidden="true" />
+                    <span className="sr-only">Faltan: {missing.join(', ')}</span>
+                  </span>
+                )}
               </Link>
             </li>
-          ))}
+            )
+          })}
         </ul>
       )}
     </div>

@@ -1,13 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Lock } from 'lucide-react'
+import { CircleAlert, Lock } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { useEvaluateModuleEnrollment, useModuleEnrollments } from '../hooks/useEnrollment'
 import { useActiveStudyCycle, useStudyCycleModules } from '../hooks/useStudyCycles'
 import { type AssessmentItem, useAssessmentComponents, useAssessmentItems, useAssessmentPlans, useAssessmentScoresForItems, useUpsertAssessmentScore } from '../hooks/useAssessment'
-import { useModuleAttendanceGrade } from '../hooks/useModuleAttendanceGrade'
+import { useLiveAttendanceGrade } from '../hooks/useModuleAttendanceGrade'
 import { GradeResultBadge } from './GradeResultBadge'
-import { ModuleAttendanceGrade } from './ModuleAttendanceGrade'
 
 const MANAGED_COMPONENTS = new Set(['attendance', 'exposition_group'])
 
@@ -29,7 +28,7 @@ export function GradebookManager() {
   const selectedPlan = currentPlans.find((plan) => plan.id === activePlanId) ?? null
   const { data: components = [] } = useAssessmentComponents(activePlanId)
   const attendanceComponent = components.find((component) => component.component_key === 'attendance' && component.is_active)
-  const { data: attendance } = useModuleAttendanceGrade(activeCycle?.id ?? '', attendanceComponent && selectedPlan?.is_active ? selectedPlan.module_id : '')
+  const { data: attendance } = useLiveAttendanceGrade(activeCycle?.id ?? '', attendanceComponent && selectedPlan?.is_active ? selectedPlan.module_id : '')
   const { data: items = [] } = useAssessmentItems(components.filter((component) => component.component_key !== 'attendance').map((component) => component.id))
   const { data: savedScores } = useAssessmentScoresForItems(items.map((item) => item.id))
   const participants = useMemo(() => (attempts ?? []).filter((attempt) => attempt.study_cycle_id === activeCycle?.id && attempt.module_id === selectedPlan?.module_id && attempt.status === 'in_progress'), [attempts, activeCycle?.id, selectedPlan?.module_id])
@@ -41,8 +40,8 @@ export function GradebookManager() {
     }] : items.filter((item) => item.component_id === component.id),
   })).filter((group) => group.items.length)
   const attendanceRatios = useMemo(() => new Map(
-    (attendance?.result.rows ?? []).filter((row) => row.grade !== null).map((row) => [
-      row.enrollment_id, row.credited / (attendance?.result.session_count ?? 1),
+    (attendance?.rows ?? []).filter((row) => row.grade !== null).map((row) => [
+      row.enrollment_id, row.credited / (attendance?.session_count ?? 1),
     ]),
   ), [attendance])
   const managedItems = new Set(groups.filter((group) => MANAGED_COMPONENTS.has(group.component.component_key)).flatMap((group) => group.items.map((item) => item.id)))
@@ -115,7 +114,18 @@ export function GradebookManager() {
     const ratio = attendanceRatios.get(attemptId)
     return ratio === undefined ? '' : String(Number((ratio * scaleMax).toFixed(2)))
   }
-  const inputClass = 'h-12 w-full rounded-[10px] border border-input bg-background px-3 text-base font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:h-11 md:w-20 md:px-2 md:text-center md:text-sm'
+  // La nota final no se calcula hasta tener la asistencia completa; se avisa al lado del resultado.
+  const attendanceHint = 'Para completar su nota debe estar completa la asistencia'
+  function attendanceIndicator(attemptId: string) {
+    if (!attendanceComponent || attendanceRatios.has(attemptId)) return null
+    return (
+      <span title={attendanceHint} className="inline-flex shrink-0 items-center text-warning-foreground">
+        <CircleAlert className="size-4" aria-hidden="true" />
+        <span className="sr-only">{attendanceHint}</span>
+      </span>
+    )
+  }
+  const inputClass ='h-12 w-full rounded-[10px] border border-input bg-background px-3 text-base font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:h-11 md:w-20 md:px-2 md:text-center md:text-sm'
 
   if (currentPlans.length === 0) {
     return <p className="rounded-xl border border-dashed p-10 text-center text-sm text-muted-foreground">El ciclo en curso no tiene manuales con plan de notas. Defínelo en Administración → Plan de notas.</p>
@@ -152,11 +162,6 @@ export function GradebookManager() {
 
       {message && <p role="status" className="rounded-lg border bg-muted/40 px-4 py-3 text-sm">{message}</p>}
 
-      {activeCycle && selectedPlan?.is_active && attendanceComponent && (
-        <ModuleAttendanceGrade key={`${activeCycle.id}:${selectedPlan.module_id}`} cycleId={activeCycle.id} moduleId={selectedPlan.module_id}
-          participants={new Map(participants.map((attempt) => [attempt.id, nameOf(attempt)]))} />
-      )}
-
       {participants.length === 0 ? (
         <p className="rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground">No hay participantes inscritos actualmente en este manual.</p>
       ) : (
@@ -170,7 +175,10 @@ export function GradebookManager() {
                 <section key={attempt.id} aria-label={nameOf(attempt)} className="overflow-hidden rounded-2xl border bg-card">
                   <header className={cn('flex items-center justify-between gap-2 border-b px-4 py-3', pending ? 'bg-gold/10' : 'bg-secondary')}>
                     <h3 className="min-w-0 truncate font-semibold">{nameOf(attempt)}</h3>
-                    <GradeResultBadge finalGrade={result?.finalGrade ?? null} passingScore={passing} scaleMax={scaleMax} className="shrink-0" />
+                    <div className="flex shrink-0 items-center gap-2">
+                      {pending && attendanceIndicator(attempt.id)}
+                      <GradeResultBadge finalGrade={result?.finalGrade ?? null} passingScore={passing} scaleMax={scaleMax} />
+                    </div>
                   </header>
                   <div className="grid grid-cols-2 gap-3 p-4">
                     {groups.flatMap((group) => group.items.map((item: AssessmentItem) => {
@@ -231,7 +239,12 @@ export function GradebookManager() {
                             </td>
                           )
                         }))}
-                        <td className="px-5 py-2"><GradeResultBadge finalGrade={result?.finalGrade ?? null} passingScore={passing} scaleMax={scaleMax} /></td>
+                        <td className="px-5 py-2">
+                          <div className="flex items-center gap-2">
+                            <GradeResultBadge finalGrade={result?.finalGrade ?? null} passingScore={passing} scaleMax={scaleMax} />
+                            {pending && attendanceIndicator(attempt.id)}
+                          </div>
+                        </td>
                       </tr>
                     )
                   })}

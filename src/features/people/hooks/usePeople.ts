@@ -83,19 +83,3 @@ export function useUpdatePerson() {
     },
   })
 }
-
-export function useDeactivatePerson() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: async (id: string) => {
-      const { error } = await supabase
-        .from('people')
-        .update({ is_active: false, updated_at: new Date().toISOString() })
-        .eq('id', id)
-      if (error) throw error
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['people'] })
-    },
-  })
-}

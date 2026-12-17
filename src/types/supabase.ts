@@ -315,6 +315,8 @@ export type Database = {
           conversion_date: string | null
           created_at: string
           email: string | null
+          excluded_on: string | null
+          exclusion_reason: string | null
           first_name: string
           holy_spirit_baptism_date: string | null
           holy_spirit_experience: string
@@ -336,6 +338,8 @@ export type Database = {
           conversion_date?: string | null
           created_at?: string
           email?: string | null
+          excluded_on?: string | null
+          exclusion_reason?: string | null
           first_name: string
           holy_spirit_baptism_date?: string | null
           holy_spirit_experience?: string
@@ -357,6 +361,8 @@ export type Database = {
           conversion_date?: string | null
           created_at?: string
           email?: string | null
+          excluded_on?: string | null
+          exclusion_reason?: string | null
           first_name?: string
           holy_spirit_baptism_date?: string | null
           holy_spirit_experience?: string
@@ -529,6 +535,24 @@ export type Database = {
           p_sessions: Json
         }
         Returns: Json
+      }
+      list_excluded_people: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          id: string
+          first_name: string
+          last_name: string
+          excluded_on: string
+          exclusion_reason: string
+        }[]
+      }
+      exclude_person: {
+        Args: { p_person_id: string; p_excluded_on: string; p_reason: string }
+        Returns: undefined
+      }
+      reinstate_person: {
+        Args: { p_person_id: string }
+        Returns: undefined
       }
       save_module_attendance_grade: {
         Args: Database["public"]["Functions"]["preview_module_attendance_grade"]["Args"] & {

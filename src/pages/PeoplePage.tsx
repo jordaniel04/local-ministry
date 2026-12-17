@@ -11,9 +11,9 @@ export function PeoplePage() {
     <div className="space-y-5">
       <div className="flex items-center justify-between gap-3">
         <h1 className="text-3xl font-bold tracking-tight">Personas</h1>
-        <Button onClick={() => setFormOpen(true)} className="gap-1.5 px-4">
+        <Button onClick={() => setFormOpen(true)} aria-label="Nueva persona" className="gap-1.5 px-4">
           <Plus aria-hidden="true" />
-          Nueva<span className="hidden sm:inline">&nbsp;persona</span>
+          Nueva
         </Button>
       </div>
 

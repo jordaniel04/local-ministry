@@ -59,7 +59,7 @@ export function useHistoricalModuleCompletions(routeId: string | null) {
     queryFn: async () => {
       const { data, error } = await db
         .from('formation_module_progress')
-        .select('id,status,observed_at,notes,historical_grade,validation_score,validation_result,validation_date,validation_notes,formation_modules(name),formation_enrollments!inner(person_id,route_id,people(first_name,last_name))')
+        .select('id,module_id,status,observed_at,notes,historical_grade,validation_score,validation_result,validation_date,validation_notes,certificate_delivered_on,next_destination,formation_modules(name),formation_enrollments!inner(person_id,route_id,people(first_name,last_name))')
         .eq('status', 'completed')
         .eq('formation_enrollments.route_id', routeId)
         .order('observed_at', { ascending: false, nullsFirst: false })
@@ -319,6 +319,39 @@ export function useEvaluateModuleEnrollment() {
   })
 }
 
+export type NextDestination = 'discipling' | 'consolidating' | 'other'
+
+export type HistoricalCompletion = {
+  id: string
+  observed_at: string | null
+  notes: string | null
+  historical_grade: string | null
+  validation_score: string | null
+  validation_result: 'validated' | 'reinforcement' | 'accompaniment' | null
+  validation_date: string | null
+  validation_notes: string | null
+  certificate_delivered_on: string | null
+  next_destination: NextDestination | null
+  formation_modules: { name: string } | null
+  formation_enrollments: { person_id: string; people: { first_name: string; last_name: string } | null } | null
+}
+
+// Control del certificado y del destino después de validar; el certificado se entrega aparte.
+export function useUpdateValidationFollowUp() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (payload: { id: string; certificate_delivered_on?: string | null; next_destination?: NextDestination | null }) => {
+      const { id, ...values } = payload
+      const { error } = await db.from('formation_module_progress').update(values).eq('id', id)
+      if (error) throw error
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['historical-module-completions'] })
+      queryClient.invalidateQueries({ queryKey: ['person-validations'] })
+    },
+  })
+}
+
 export function useRegisterHistoricalCompletion() {
   const queryClient = useQueryClient()
   return useMutation({
@@ -333,6 +366,7 @@ export function useRegisterHistoricalCompletion() {
       validation_result: 'validated' | 'reinforcement' | 'accompaniment' | null
       validation_date: string | null
       validation_notes: string | null
+      next_destination?: NextDestination | null
     }) => {
       const { data: existing, error: findError } = await db
         .from('formation_enrollments')
@@ -364,6 +398,7 @@ export function useRegisterHistoricalCompletion() {
         validation_result: payload.validation_result,
         validation_date: payload.validation_date || null,
         validation_notes: payload.validation_notes || null,
+        ...(payload.next_destination !== undefined ? { next_destination: payload.next_destination } : {}),
       }, { onConflict: 'enrollment_id,module_id' })
       if (error) throw error
 
@@ -405,6 +440,7 @@ export function useRegisterHistoricalCompletion() {
       queryClient.invalidateQueries({ queryKey: ['local-enrollments'] })
       queryClient.invalidateQueries({ queryKey: ['historical-module-completions'] })
       queryClient.invalidateQueries({ queryKey: ['module-enrollments'] })
+      queryClient.invalidateQueries({ queryKey: ['person-validations'] })
     },
   })
 }

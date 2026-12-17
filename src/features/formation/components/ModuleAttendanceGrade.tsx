@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { usePermissions } from '@/features/auth/permissions'
+import { cn } from '@/lib/utils'
 import {
   type AttendancePeriod,
   useAttendanceGradeSessions,
@@ -13,13 +14,11 @@ import {
 type Props = {
   cycleId: string
   moduleId: string
-  participants: Map<string, string>
 }
 
-const number = new Intl.NumberFormat('es-CO', { maximumFractionDigits: 2 })
 const emptyPeriod: AttendancePeriod = { starts_on: '', ends_on: '', sessions: {} }
 
-export function ModuleAttendanceGrade({ cycleId, moduleId, participants }: Props) {
+export function ModuleAttendanceGrade({ cycleId, moduleId }: Props) {
   const { canWrite } = usePermissions()
   const editable = canWrite('formation')
   const saved = useModuleAttendanceGrade(cycleId, moduleId)
@@ -35,7 +34,6 @@ export function ModuleAttendanceGrade({ cycleId, moduleId, participants }: Props
   )
   const available = validRange && sessions.isSuccess && !sessions.isFetching && Object.keys(selected).length > 0
   const busy = preview.isPending || save.isPending
-  const result = preview.data ?? (!draft ? saved.data?.result : undefined)
   const error = preview.error ?? save.error
 
   function update(next: AttendancePeriod) {
@@ -44,9 +42,9 @@ export function ModuleAttendanceGrade({ cycleId, moduleId, participants }: Props
     save.reset()
   }
 
-  function setSession(id: string, reason: string) {
+  function setSession(id: string, counts: boolean) {
     const next = { ...period.sessions }
-    if (reason === 'teaching' || reason === 'required') next[id] = reason
+    if (counts) next[id] = 'required'
     else delete next[id]
     update({ ...period, sessions: next })
   }
@@ -85,7 +83,7 @@ export function ModuleAttendanceGrade({ cycleId, moduleId, participants }: Props
               {validRange && sessions.isError && <p role="alert" className="text-sm">No se pudieron cargar los cultos del período.</p>}
               {validRange && sessions.isSuccess && (
                 <div className="space-y-2">
-                  <p className="text-sm text-muted-foreground">Selecciona los cultos con enseñanza del manual y marca como obligatorios los que deban contar sin esa enseñanza.</p>
+                  <p className="text-sm text-muted-foreground">Marca como «Obligatorio para nota» los cultos que cuentan. Los demás quedan fuera del cálculo.</p>
                   {sessions.data.length === 0 && <p className="text-sm">No hay cultos registrados en este período.</p>}
                   {Object.keys(selected).length < Object.keys(period.sessions).length && (
                     <p role="status" className="text-sm">Hay cultos de la selección anterior que ya no aparecen en este período.</p>
@@ -93,15 +91,21 @@ export function ModuleAttendanceGrade({ cycleId, moduleId, participants }: Props
                   <ul className="max-h-72 divide-y overflow-y-auto">
                     {sessions.data.map((session) => (
                       <li key={session.id}>
-                        <label className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
-                          <span>{session.session_date} · {session.title}</span>
-                          <select className="min-h-10 rounded-md border bg-background px-2" value={period.sessions[session.id] ?? ''}
-                            onChange={(event) => setSession(session.id, event.target.value)}>
-                            <option value="">Fuera del cálculo</option>
-                            <option value="teaching">Con enseñanza del manual</option>
-                            <option value="required">Obligatorio</option>
-                          </select>
-                        </label>
+                        <div className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+                          <span id={`culto-${session.id}`}>{session.session_date} · {session.title}</span>
+                          <div role="radiogroup" aria-labelledby={`culto-${session.id}`} className="inline-flex rounded-lg border p-0.5">
+                            {[{ counts: false, label: 'Fuera del cálculo' }, { counts: true, label: 'Obligatorio para nota' }].map((option) => {
+                              const active = Boolean(period.sessions[session.id]) === option.counts
+                              return (
+                                <button key={option.label} type="button" role="radio" aria-checked={active} onClick={() => setSession(session.id, option.counts)}
+                                  className={cn('min-h-10 rounded-md px-3 font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                                    active ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground')}>
+                                  {option.label}
+                                </button>
+                              )
+                            })}
+                          </div>
+                        </div>
                       </li>
                     ))}
                   </ul>
@@ -127,28 +131,7 @@ export function ModuleAttendanceGrade({ cycleId, moduleId, participants }: Props
           )}
           {error && <p role="alert" className="text-sm text-destructive">{error.message}</p>}
           {save.isSuccess && <p role="status" className="text-sm">Se guardó la asistencia del módulo.</p>}
-          {result && (
-            <div className="space-y-2 overflow-x-auto">
-              <h3 className="text-sm font-medium">{preview.data ? 'Resultado de la vista previa' : 'Asistencia guardada'}</h3>
-              <p className="text-sm text-muted-foreground">{result.session_count} {result.session_count === 1 ? 'culto' : 'cultos'} · Escala de {number.format(result.scale)} · Peso de {number.format(result.weight)}%</p>
-              {result.rows.length === 0 ? <p className="text-sm">No hay matrículas en curso para calcular.</p> : (
-                <table aria-label="Notas de asistencia por participante" className="w-full min-w-80 text-left text-sm">
-                  <thead className="border-b">
-                    <tr><th scope="col" className="py-2 pr-3">Participante</th><th scope="col" className="pr-3">Nota</th><th scope="col">Aporte</th></tr>
-                  </thead>
-                  <tbody className="divide-y">
-                    {result.rows.filter((row) => participants.has(row.enrollment_id)).map((row) => (
-                      <tr key={row.enrollment_id}>
-                        <th scope="row" className="py-2 pr-3 font-medium">{participants.get(row.enrollment_id)}</th>
-                        <td className="pr-3">{row.grade === null ? `Pendiente · ${row.missing} ${row.missing === 1 ? 'marca faltante' : 'marcas faltantes'}` : number.format(row.grade)}</td>
-                        <td>{row.contribution === null ? '—' : number.format(row.contribution)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
-            </div>
-          )}
+          {preview.data && !save.isSuccess && <p role="status" className="text-sm">Vista previa lista. Revisa los cultos y guarda la asistencia.</p>}
         </>
       )}
     </section>

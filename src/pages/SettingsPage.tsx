@@ -1,4 +1,4 @@
-﻿import { BookOpen, ChevronRight, ClipboardCheck, RefreshCw, ShieldCheck, type LucideIcon } from 'lucide-react'
+﻿import { BookOpen, CalendarCheck, ChevronRight, Church, ClipboardCheck, RefreshCw, ShieldCheck, UserMinus, type LucideIcon } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useLocalRoute } from '@/features/formation/hooks/useEnrollment'
 import { useActiveStudyCycle } from '@/features/formation/hooks/useStudyCycles'
@@ -12,11 +12,14 @@ const GROUPS: { title: string; entries: Entry[] }[] = [
       { to: '/settings/formation-routes', label: 'Rutas de formación', description: 'Rutas, manuales y lecciones.', icon: BookOpen },
       { to: '/settings/study-cycles', label: 'Ciclos de estudio', description: 'Ciclo en curso y sus manuales.', icon: RefreshCw },
       { to: '/settings/assessment-plan', label: 'Plan de notas', description: 'Escala y ponderaciones por manual.', icon: ClipboardCheck },
+      { to: '/settings/attendance-grade', label: 'Asistencia en notas', description: 'Cultos que cuentan para la nota de asistencia.', icon: CalendarCheck },
     ],
   },
   {
-    title: 'Accesos',
+    title: 'Iglesia y accesos',
     entries: [
+      { to: '/settings/ministries', label: 'Ministerios y líderes', description: 'Listado de ministerios y quién los lidera.', icon: Church },
+      { to: '/settings/excluded-people', label: 'Personas dadas de baja', description: 'Bajas con fecha y motivo; desde aquí se reactivan.', icon: UserMinus },
       { to: '/settings/access', label: 'Usuarios y permisos', description: 'Roles y módulos editables por cuenta.', icon: ShieldCheck },
     ],
   },
