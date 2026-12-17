@@ -102,7 +102,7 @@ export function EnrollmentManager() {
         <p className="rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground">El ciclo en curso aún no tiene manuales seleccionados.</p>
       ) : (
         <div className="grid gap-6 md:grid-cols-[260px_minmax(0,1fr)] md:items-start">
-          <div role="group" aria-label="Manuales del ciclo" className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:flex-col md:gap-0 md:overflow-hidden md:rounded-xl md:border md:p-0">
+          <div role="group" aria-label="Manuales del ciclo" className="flex flex-wrap gap-2 md:flex-col md:gap-0 md:overflow-hidden md:rounded-xl md:border md:p-0">
             {activeModules.map((module) => {
               const active = module.id === selectedModuleId
               const count = inModule(module.id, 'in_progress').length
@@ -143,6 +143,12 @@ export function EnrollmentManager() {
                 </button>
               ))}
             </div>
+
+            {status === 'in_progress' && (
+              <p className="text-sm text-muted-foreground">
+                Pasan a <b className="font-semibold text-foreground">Terminados</b> solos: en Notas, cuando tienen todas sus notas y su promedio llega al mínimo del plan, al guardar.
+              </p>
+            )}
 
             {isLoading ? (
               <div className="h-24 animate-pulse rounded-xl bg-muted" />

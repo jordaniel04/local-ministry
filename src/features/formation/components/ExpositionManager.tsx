@@ -335,7 +335,7 @@ export function ExpositionManager({ mode, onGrade }: Props) {
         <p className="rounded-2xl border border-dashed p-8 text-center text-sm text-muted-foreground">No hay manuales con participantes en el ciclo activo.</p>
       ) : (
         <>
-          <div role="group" aria-label="Manual" className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:flex-wrap md:px-0">
+          <div role="group" aria-label="Manual" className="flex flex-wrap gap-2">
             {modulesWithParticipants.map((module) => (
               <button
                 key={module.id}

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { CircleAlert, Lock } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
+import { useModules } from '../hooks/useFormation'
 import { useEvaluateModuleEnrollment, useModuleEnrollments } from '../hooks/useEnrollment'
 import { useActiveStudyCycle, useStudyCycleModules } from '../hooks/useStudyCycles'
 import { type AssessmentItem, useAssessmentComponents, useAssessmentItems, useAssessmentPlans, useAssessmentScoresForItems, useUpsertAssessmentScore } from '../hooks/useAssessment'
@@ -16,7 +17,14 @@ export function GradebookManager() {
   const { data: activeCycle } = useActiveStudyCycle()
   const { data: cycleModules = [] } = useStudyCycleModules(activeCycle?.id ?? null)
   const cycleModuleIds = new Set(cycleModules.map((entry: { module_id: string }) => entry.module_id))
-  const currentPlans = plans.filter((plan) => cycleModuleIds.has(plan.module_id))
+  const { data: allModules = [] } = useModules()
+  const moduleOrder = new Map(allModules.map((module) => [module.id, module.order_index]))
+  const cyclePlans = plans
+    .filter((plan) => cycleModuleIds.has(plan.module_id))
+    .sort((a, b) => (moduleOrder.get(a.module_id) ?? 0) - (moduleOrder.get(b.module_id) ?? 0))
+  // Solo los manuales que se están cursando, en el orden de la ruta; si ninguno, todos.
+  const withStudents = cyclePlans.filter((plan) => (attempts ?? []).some((attempt) => attempt.study_cycle_id === activeCycle?.id && attempt.module_id === plan.module_id && attempt.status === 'in_progress'))
+  const currentPlans = withStudents.length > 0 ? withStudents : cyclePlans
   const upsertScore = useUpsertAssessmentScore()
   const evaluateModule = useEvaluateModuleEnrollment()
   const [planId, setPlanId] = useState('')
@@ -134,7 +142,7 @@ export function GradebookManager() {
   return (
     <section className="space-y-4">
       <div className="flex flex-col gap-3 md:flex-row md:items-center">
-        <div role="group" aria-label="Manual" className="-mx-4 flex flex-1 gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:px-0">
+        <div role="group" aria-label="Manual" className="flex flex-1 flex-wrap gap-2">
           {currentPlans.map((plan) => (
             <button
               key={plan.id}
